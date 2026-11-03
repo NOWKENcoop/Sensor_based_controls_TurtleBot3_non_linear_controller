@@ -1,0 +1,151 @@
+"""
+tracking_core.py - coeur de la commande de suivi (Python pur, SANS ROS).
+
+Utilise a la fois par le noeud ROS 2 (tracking_node.py) et par la simulation
+hors-ROS (engage_sim.py), pour que ce qui est teste ici soit ce qui tourne dans Gazebo.
+
+Modes :
+  'article' : Kanayama de l'article, horloge de reference = temps (comportement de base)
+  'hybrid'  : phase d'approche (tourner - avancer - se mettre dans l'axe), puis Kanayama
+              avec une horloge de reference qui demarre a l'engagement   <- recommande
+La boucle interne robuste (FNTSM) n'est pas ici : v_cmd = vd pour l'instant.
+"""
+import math
+
+
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def clip(x, lo, hi):
+    return max(lo, min(hi, x))
+
+
+# ----------------------------------------------------------------------------
+# Trajectoires : ref(s) -> (xr, yr, phir, vr, wr), s = "temps de reference"
+# Ancrees sur une pose de depart (x0, y0, phi0) exprimee dans le repere odom.
+# ----------------------------------------------------------------------------
+class Circle:
+    def __init__(self, x0, y0, phi0, R=0.5, v_ref=0.15, ccw=True):
+        self.sg = 1.0 if ccw else -1.0
+        self.R, self.v_ref = R, v_ref
+        self.w0 = self.sg * v_ref / R
+        # centre a gauche (ccw) ou a droite (cw) du cap de depart
+        self.cx = x0 - self.sg * R * math.sin(phi0)
+        self.cy = y0 + self.sg * R * math.cos(phi0)
+        self.a0 = math.atan2(y0 - self.cy, x0 - self.cx)
+        self.start = (x0, y0, phi0)
+
+    def ref(self, s):
+        a = self.a0 + self.w0 * s
+        return (self.cx + self.R * math.cos(a), self.cy + self.R * math.sin(a),
+                wrap(a + self.sg * math.pi / 2), self.v_ref, self.w0)
+
+
+class Eight:
+    """Huit (Gerono) : x = a sin(W s), y = a sin(W s) cos(W s), tourne pour partir au cap phi0."""
+    def __init__(self, x0, y0, phi0, a=0.7, W=0.2):
+        self.a, self.W = a, W
+        self.rot = phi0 - math.pi / 4          # le huit part a 45 deg dans son repere
+        self.x0, self.y0 = x0, y0
+        self.start = (x0, y0, phi0)
+
+    def ref(self, s):
+        a, W = self.a, self.W
+        c1, s1, c2, s2 = math.cos(W * s), math.sin(W * s), math.cos(2 * W * s), math.sin(2 * W * s)
+        x, y = a * s1, 0.5 * a * s2
+        dx, dy = a * W * c1, a * W * c2
+        ddx, ddy = -a * W * W * s1, -2 * a * W * W * s2
+        vr = math.hypot(dx, dy)
+        wr = (dx * ddy - ddx * dy) / (dx * dx + dy * dy)
+        cr, sr = math.cos(self.rot), math.sin(self.rot)
+        return (self.x0 + cr * x - sr * y, self.y0 + sr * x + cr * y,
+                wrap(math.atan2(dy, dx) + self.rot), vr, wr)
+
+
+# ----------------------------------------------------------------------------
+class Tracker:
+    def __init__(self, traj, mode="hybrid", kx=1.7, ky=1.7, kphi=1.5,
+                 vmax=0.22, wmax=2.84,
+                 # approche
+                 k_rho=0.8, k_alpha=2.0, w_min=0.15, rho_stop=0.03, phi_tol=0.05,
+                 alpha_go=0.15, alpha_back=0.6, v_min=0.03):
+        self.traj, self.mode = traj, mode
+        self.kx, self.ky, self.kphi = kx, ky, kphi
+        self.vmax, self.wmax = vmax, wmax
+        self.k_rho, self.k_alpha, self.w_min = k_rho, k_alpha, w_min
+        self.rho_stop, self.phi_tol = rho_stop, phi_tol
+        self.alpha_go, self.alpha_back, self.v_min = alpha_go, alpha_back, v_min
+        self.reset()
+
+    def reset(self):
+        self.s = 0.0
+        self.state = "TRACK" if self.mode == "article" else "ALIGN"
+        self.t_engage = None
+        self.t = 0.0
+
+    # --- Kanayama (eq. 49 et 53 de l'article) ---------------------------------
+    def kanayama(self, pose, ref):
+        x, y, phi = pose
+        xr, yr, phir, vr, wr = ref
+        dx, dy = xr - x, yr - y
+        xe = math.cos(phi) * dx + math.sin(phi) * dy
+        ye = -math.sin(phi) * dx + math.cos(phi) * dy
+        phie = wrap(phir - phi)
+        vd = self.kx * xe + vr * math.cos(phie)
+        wd = wr + vr * (self.ky * ye + self.kphi * math.sin(phie))
+        return vd, wd, (xe, ye, phie)
+
+    def _sat(self, v, w):
+        return clip(v, -self.vmax, self.vmax), clip(w, -self.wmax, self.wmax)
+
+    # --- une iteration ----------------------------------------------------------
+    def step(self, pose, dt):
+        self.t += dt
+        x, y, phi = pose
+        x0, y0, phi0 = self.traj.start
+        info = {"state": self.state}
+
+        if self.state in ("ALIGN", "DRIVE"):
+            dx, dy = x0 - x, y0 - y
+            rho = math.hypot(dx, dy)
+            # point de depart deja atteint (ou robot deja dessus) -> mise dans l'axe
+            if rho < self.rho_stop:
+                self.state = "TURN"
+            else:
+                alpha = wrap(math.atan2(dy, dx) - phi)
+                if self.state == "ALIGN" and abs(alpha) < self.alpha_go:
+                    self.state = "DRIVE"
+                elif self.state == "DRIVE" and abs(alpha) > self.alpha_back:
+                    self.state = "ALIGN"
+                if self.state == "ALIGN":
+                    w = math.copysign(max(abs(self.k_alpha * alpha), self.w_min), alpha)
+                    v = 0.0
+                else:
+                    v = clip(self.k_rho * rho, self.v_min, self.vmax) * max(math.cos(alpha), 0.0)
+                    w = self.k_alpha * alpha
+                v, w = self._sat(v, w)
+                info.update(state=self.state, xr=x0, yr=y0, phir=phi0)
+                return v, min(max(w, -self.wmax), self.wmax), info
+
+        if self.state == "TURN":
+            err = wrap(phi0 - phi)
+            if abs(err) < self.phi_tol:
+                self.state = "TRACK"
+                self.t_engage = self.t
+                self.s = 0.0
+            else:
+                w = math.copysign(max(abs(self.k_alpha * err), self.w_min), err)
+                info.update(state="TURN", xr=x0, yr=y0, phir=phi0)
+                return 0.0, clip(w, -self.wmax, self.wmax), info
+
+        # --- TRACK ---
+        if self.t_engage is None:
+            self.t_engage = self.t
+        ref = self.traj.ref(self.s)
+        vd, wd, e = self.kanayama(pose, ref)
+        self.s += dt
+        v, w = self._sat(vd, wd)
+        info.update(state="TRACK", xr=ref[0], yr=ref[1], phir=ref[2],
+                    xe=e[0], ye=e[1], phie=e[2], vd=vd, wd=wd)
+        return v, w, info
