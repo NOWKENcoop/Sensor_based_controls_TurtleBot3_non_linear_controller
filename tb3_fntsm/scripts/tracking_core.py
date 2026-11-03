@@ -9,6 +9,12 @@ Modes :
   'hybrid'  : phase d'approche (tourner - avancer - se mettre dans l'axe), puis Kanayama
               avec une horloge de reference qui demarre a l'engagement   <- recommande
 La boucle interne robuste (FNTSM) n'est pas ici : v_cmd = vd pour l'instant.
+
+Saturation : en plus des bornes vmax / wmax, la commande est saturee AU NIVEAU DES
+ROUES (|v| + |w| L/2 <= v_roue_max) en reduisant v et w du meme facteur, ce qui
+conserve la courbure w/v. Constat sur le Burger reel : sans cela, v = 0.22 et
+w = 1.15 demandent ~0.31 m/s a la roue exterieure, le pilote l'ecrete, le robot
+tourne trop peu et l'erreur diverge.
 """
 import math
 
@@ -67,12 +73,15 @@ class Eight:
 class Tracker:
     def __init__(self, traj, mode="hybrid", kx=1.7, ky=1.7, kphi=1.5,
                  vmax=0.22, wmax=2.84,
+                 # saturation roues (Burger : ecartement 0.160 m, ~0.22 m/s par roue)
+                 v_roue_max=0.20, L=0.160,
                  # approche
                  k_rho=0.8, k_alpha=2.0, w_min=0.15, rho_stop=0.03, phi_tol=0.05,
                  alpha_go=0.15, alpha_back=0.6, v_min=0.03):
         self.traj, self.mode = traj, mode
         self.kx, self.ky, self.kphi = kx, ky, kphi
         self.vmax, self.wmax = vmax, wmax
+        self.v_roue_max, self.L = v_roue_max, L
         self.k_rho, self.k_alpha, self.w_min = k_rho, k_alpha, w_min
         self.rho_stop, self.phi_tol = rho_stop, phi_tol
         self.alpha_go, self.alpha_back, self.v_min = alpha_go, alpha_back, v_min
@@ -97,7 +106,14 @@ class Tracker:
         return vd, wd, (xe, ye, phie)
 
     def _sat(self, v, w):
-        return clip(v, -self.vmax, self.vmax), clip(w, -self.wmax, self.wmax)
+        """Bornes v/w, puis saturation des roues a courbure w/v constante."""
+        v, w = clip(v, -self.vmax, self.vmax), clip(w, -self.wmax, self.wmax)
+        if self.v_roue_max and self.v_roue_max > 0:
+            m = abs(v) + abs(w) * self.L / 2.0     # = max(|v - wL/2|, |v + wL/2|)
+            if m > self.v_roue_max:
+                k = self.v_roue_max / m
+                v, w = v * k, w * k
+        return v, w
 
     # --- une iteration ----------------------------------------------------------
     def step(self, pose, dt):
@@ -126,7 +142,7 @@ class Tracker:
                     w = self.k_alpha * alpha
                 v, w = self._sat(v, w)
                 info.update(state=self.state, xr=x0, yr=y0, phir=phi0)
-                return v, min(max(w, -self.wmax), self.wmax), info
+                return v, w, info
 
         if self.state == "TURN":
             err = wrap(phi0 - phi)
@@ -137,7 +153,7 @@ class Tracker:
             else:
                 w = math.copysign(max(abs(self.k_alpha * err), self.w_min), err)
                 info.update(state="TURN", xr=x0, yr=y0, phir=phi0)
-                return 0.0, clip(w, -self.wmax, self.wmax), info
+                return 0.0, self._sat(0.0, w)[1], info
 
         # --- TRACK ---
         if self.t_engage is None:

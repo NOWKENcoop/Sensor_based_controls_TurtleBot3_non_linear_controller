@@ -8,6 +8,11 @@ Lit /odom, publie /cmd_vel. Le type du message depend de l'installation :
 Par defaut (cmd_type:=auto) le noeud lit le type attendu par l'abonne de /cmd_vel.
 La boucle interne robuste n'est PAS encore dans ce noeud : v_cmd = vd.
 
+Arret : a la fin de 'duration' s de suivi, ou sur Ctrl+C, le noeud publie une
+vitesse nulle plusieurs fois PUIS se ferme. (Avant : le gestionnaire Ctrl+C de
+rclpy fermait le contexte avant l'envoi du zero -> le robot gardait sa
+derniere commande et continuait de tourner.)
+
 Lancement (Gazebo deja lance, avec use_sim_time) :
     cd ~/ros2_ws/src/tb3_fntsm/scripts
     python3 tracking_node.py --ros-args -p use_sim_time:=true \
@@ -15,8 +20,10 @@ Lancement (Gazebo deja lance, avec use_sim_time) :
 """
 import csv
 import math
+import time
 import rclpy
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist, TwistStamped
 from tracking_core import Circle, Eight, Tracker
@@ -38,6 +45,8 @@ class TrackingNode(Node):
         P("mode", "hybrid")            # hybrid | article
         P("kx", 1.7); P("ky", 1.7); P("kphi", 1.5)
         P("vmax", 0.22); P("wmax", 2.84)
+        P("v_roue_max", 0.20)          # vitesse max par roue (m/s) ; 0.0 = desactive
+        P("wheel_sep", 0.160)          # ecartement des roues du Burger (m)
         P("rate", 50.0)
         P("cmd_type", "auto")          # auto | twist | stamped
         P("duration", 60.0)            # duree de suivi apres engagement (s)
@@ -54,6 +63,8 @@ class TrackingNode(Node):
         self.tracker = None
         self.t_last = None
         self.done = False
+        self.n_stop = 0                # nombre de zeros publies apres la fin
+        self.finished = False          # True -> la boucle principale quitte
         self.logf = open(g("log_path"), "w", newline="")
         self.log = csv.writer(self.logf)
         self.log.writerow(["t", "state", "x", "y", "phi", "xr", "yr", "phir",
@@ -77,9 +88,11 @@ class TrackingNode(Node):
         traj = (Circle(x0, y0, ph0, g("radius"), g("v_ref")) if g("traj") == "circle"
                 else Eight(x0, y0, ph0, g("a"), g("W")))
         self.tracker = Tracker(traj, mode=g("mode"), kx=g("kx"), ky=g("ky"), kphi=g("kphi"),
-                               vmax=g("vmax"), wmax=g("wmax"))
+                               vmax=g("vmax"), wmax=g("wmax"),
+                               v_roue_max=g("v_roue_max"), L=g("wheel_sep"))
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
-                               f"{math.degrees(ph0):.0f} deg), mode {g('mode')}")
+                               f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
+                               f"saturation roues {g('v_roue_max'):.2f} m/s")
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
@@ -136,7 +149,11 @@ class TrackingNode(Node):
         if dt <= 0.0:
             return
         if self.done:
+            # zeros pendant ~1 s pour etre sur que le robot les recoit, puis sortie
             self.send(0.0, 0.0)
+            self.n_stop += 1
+            if self.n_stop >= int(self.g("rate")):
+                self.finished = True
             return
         v, w, info = self.tracker.step(self.pose, dt)
         self.send(v, w)
@@ -153,22 +170,32 @@ class TrackingNode(Node):
             self.get_logger().info("duree atteinte : robot arrete, log ecrit dans " + self.g("log_path"))
 
     def stop(self):
+        """Publie plusieurs zeros (le contexte ROS est encore valide ici), puis ferme le log."""
+        for _ in range(10):
+            try:
+                self.send(0.0, 0.0)
+            except Exception:
+                break
+            time.sleep(0.05)
         try:
-            self.send(0.0, 0.0)
             self.logf.close()
         except Exception:
             pass
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # Pas de gestionnaire Ctrl+C de rclpy : sinon il ferme le contexte AVANT
+    # qu'on ait pu publier la vitesse nulle.
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = TrackingNode()
     try:
-        rclpy.spin(node)
+        while rclpy.ok() and not node.finished:
+            rclpy.spin_once(node, timeout_sec=0.1)
     except KeyboardInterrupt:
-        pass
+        node.get_logger().info("Ctrl+C : arret du robot")
     finally:
         node.stop()
+        node.get_logger().info("noeud termine, vitesse nulle envoyee")
         node.destroy_node()
         rclpy.try_shutdown()
 
