@@ -1,5 +1,5 @@
 # Suivi de trajectoire robuste d'un TurtleBot3 Burger
-### Boucle externe de Kanayama + boucle interne FNTSM adaptée (article de Xie et al., 2021)
+### Boucle externe de Kanayama + boucle interne FNTSM adaptée (article de Xie et al., 2021), avec observateur de perturbation en extension
 
 > **Document vivant** : chaque étape a un statut (✅ fait · 🔧 en cours · ⬜ à faire). On met à jour les
 > statuts, les chiffres et les figures au fur et à mesure (voir le [journal](#13-journal-davancement)).
@@ -30,8 +30,9 @@
 Projet de groupe (5A robotique) : **appliquer et commenter**, sur un vrai **TurtleBot3 Burger** (ROS 2 Humble),
 la commande robuste de suivi de trajectoire de l'article imposé :
 
-> Xie et al., 2021, « Fast nonsingular terminal sliding mode control… », *Computers & Electrical Engineering*,
-> 96, 107488. (titre complet à compléter)
+> H. Xie, J. Zheng, R. Chai, H. T. Nguyen, 2021, « Robust tracking control of a differential drive wheeled mobile
+> robot using fast nonsingular terminal sliding mode », *Computers & Electrical Engineering*, 96, 107488.
+> (titre et auteurs relevés sur la fiche de la bibliothèque de UTS ; numéro d'article repris du sujet.)
 
 La commande a deux niveaux :
 
@@ -46,6 +47,10 @@ simulateur validé sur les mesures pour prévoir les essais et les comparer aux 
 **Résultat principal à ce jour** : avec un actionneur angulaire dégradé de 20 %, la boucle interne divise
 l'erreur de suivi par 2 sur le robot réel (23,1 → 11,4 mm), et deux filtres réduisent de 78 % l'agitation de la
 commande qu'elle provoquait, sans perdre ce gain. Sur six situations, l'erreur moyenne baisse de 26 à 68 %. Voir le [§7](#7-résultats-obtenus).
+
+**Prochaine étape scientifique** : les résultats actuels sont des essais uniques. On ajoute (i) un **observateur de
+perturbation** (extension hors article, validée en simulation), (ii) une **campagne d'essais répétés** avec
+statistiques et ablation (étape 9), (iii) des **perturbations physiques** mesurées au sol (étape 10).
 
 ---
 
@@ -76,14 +81,16 @@ src/
 └── tb3_fntsm/scripts/
     ├── tracking_core.py          ← cœur sans ROS : trajectoires, Kanayama, saturation, CmdQuantizer, Perturbation
     ├── tracking_node.py          ← nœud ROS 2 (lit /odom, publie /cmd_vel, écrit le log)
-    ├── inner_loop.py             ← boucle interne FNTSM adaptée (AxisFNTSM, InnerLoop, MovingAverage3)
+    ├── inner_loop.py             ← boucle interne : FNTSM adaptée (AxisFNTSM), observateur (AxisDOB), InnerLoop, MovingAverage3
     ├── robot_model_sim.py        ← simulateur du robot réel identifié (validé sur 5 essais)
     ├── inner_loop_robot_sim.py   ← simulation sans / avec boucle interne et perturbations
     ├── inner_loop_sim.py         ← reproduction de la boucle interne de l'article (robot de l'article)
     ├── kanayama_sim.py           ← simulation de la boucle externe seule
     ├── essai_echelon.py          ← essais d'échelon sur le robot (identification)
     ├── analyse_echelon.py        ← analyse des échelons (gains, retards)
-    ├── compare_fntsm.py          ← compare des logs réels avec / sans boucle interne
+    ├── compare_fntsm.py          ← compare des logs réels avec / sans boucle interne (essais isolés)
+    ├── run_campagne.sh           ← campagne d'essais répétés sur le robot (ordre aléatoire, reprise)
+    ├── analyse_campagne.py       ← statistiques de la campagne : IC95, comparaisons par paires, sensibilité à l'âge de la pose
     ├── odom_sol.py               ← valeurs attendues pour la validation de l'odométrie au sol
     ├── analyse_log.py            ← résumé d'un log de suivi (erreur moyenne, max, finale)
     ├── plot_log.py               ← tracé d'un log
@@ -107,7 +114,7 @@ simulation est exactement ce qui tourne sur le robot.
 À chaque pas (20 Hz) :
 
 1. `Tracker.step` : calcule les vitesses voulues `(vd, wd)` par la loi de Kanayama à partir de l'erreur de pose ;
-2. `InnerLoop.step` (optionnel, `inner_loop:=fntsm`) : corrige `(vd, wd)` d'après la vitesse **mesurée** ;
+2. `InnerLoop.step` (optionnel, `inner_loop:=fntsm`, `dob` ou `fntsm_dob`) : corrige `(vd, wd)` d'après la vitesse **mesurée** (terme glissant de l'article adapté et/ou observateur de perturbation) ;
 3. `Perturbation` (essais de robustesse seulement) : biais ou perte de gain injectés sur la commande ;
 4. saturation au niveau des **roues** : `|v| + |w|·L/2 ≤ 0,20 m/s`, en gardant la courbure `w/v` ;
 5. `CmdQuantizer` : compense la **troncature au centième** du robot (§11) ;
@@ -166,9 +173,12 @@ sont immédiates.
 | 5 | Boucle interne FNTSM : nominal, biais, gain dégradé | ✅ |
 | 6 | Réduire l'agitation de la commande | ✅ |
 | 7 | Autres perturbations (choc, gain linéaire) et huit avec boucle interne | ✅ |
-| 8 | Simulations de référence | ✅ |
-| 9 | Sauvegarde git | à chaque étape |
-| 10 | Rédaction du rapport | ⬜ |
+| 8 | Observateur de perturbation (extension du projet) : conception et simulation | ✅ |
+| 9 | **Campagne d'essais répétés** sur le robot (statistiques, ablation) | ⬜ |
+| 10 | **Perturbations physiques** et mesure au sol | ⬜ |
+| 11 | Simulations de référence | ✅ |
+| 12 | Sauvegarde git | à chaque étape |
+| 13 | Rédaction du rapport | ⬜ |
 
 ### Étape 0 : préparer la machine et lancer le robot  ✅
 
@@ -315,7 +325,7 @@ les essais déjà faits restent comparables.
 ```bash
 B="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=30.0 -p kphi:=6.0 -p rate:=20.0 -p duration:=40.0 -p quant_mode:=sd"
 G="-p pert_w_gain:=0.8 -p pert_t0:=10.0 -p pert_t1:=1000.0"
-F="-p inner_loop:=fntsm -p corr_tau:=0.2 -p dvd_tau:=0.3"      # configuration retenue
+F="-p inner_loop:=fntsm -p corr_tau:=0.2 -p dvd_tau:=0.3"      # configuration retenue (contient inner_loop : ne pas la combiner avec un autre inner_loop)
 python3 tracking_node.py --ros-args $B $G $F -p log_path:=fntsm_gainw_filtre.csv
 python3 tracking_node.py --ros-args $B $F -p log_path:=fntsm_nominal_filtre.csv
 python3 compare_fntsm.py fntsm_gainw_sans.csv fntsm_gainw_avec.csv fntsm_gainw_filtre.csv --t0 10 --t1 100
@@ -378,29 +388,226 @@ situations.
 **Résultat sur le robot : critère atteint** (gain v : 14,9 → 10,1 mm ; choc : 5,9 → 2,3 mm ; huit : 8,1 → 2,6 mm) ;
 analyse détaillée au [§7](#les-six-situations-robot-réel-étape-7).
 
-### Étape 8 : simulations de référence  ✅
+### Étape 8 : observateur de perturbation (extension du projet)  ✅ en simulation
+
+**Pourquoi.** Sur le robot, le terme glissant de la boucle interne ne rejette qu'une fraction de la perturbation
+(rapport mesuré 0,61 en angulaire, 0,67 en linéaire : §8). Il agit comme une correction proportionnelle et n'annule
+jamais une perturbation constante. L'article (d'après son résumé) n'a pas d'observateur : c'est donc une **extension
+du projet**, à présenter comme telle, et à comparer à la boucle de l'article adaptée.
+
+**Principe** (`inner_loop.py`, classe `AxisDOB`). Le modèle nominal identifié (K, retard td, constante τ) est
+piloté par la commande que le contrôleur a lui-même envoyée. L'écart entre la vitesse mesurée et la sortie de ce
+modèle, divisé par K et filtré (constante `dob_tau`), estime la perturbation équivalente sur la commande :
+
+> `ŷ = P_n · u_envoyée` ; `d̂ = Q(s) · (y − ŷ) / K` avec `Q = 1/(dob_tau·s + 1)` ; `u = u_eq + u_r − d̂`
+
+En régime établi, `d̂` égale la perturbation et l'erreur statique s'annule (action intégrale implicite). Le modèle
+est piloté par la commande **avant** perturbation : la perturbation est inconnue du contrôleur.
+
+**Variantes** (paramètre `inner_loop` du nœud) : `none` (rien), `ff` (inversion du modèle seule), `fntsm`
+(inversion + terme glissant de l'article), `dob` (inversion + observateur), `fntsm_dob` (les trois). Elles servent à
+**séparer** ce qui vient de chaque brique (ablation).
+
+**Résultats en simulation** (le vrai `tracking_node.py` rejoué dans un harnais ROS factice, 5 tirages de bruit, bruit
+de pose 1 mm, filtres `corr_tau 0.2`, `dvd_tau 0.3`, `dob_tau 0.3`). Erreur de position **réelle** moyenne (mm) :
+
+| Cas | sans | inversion seule | FNTSM | observateur seul | FNTSM + observateur |
+|---|---|---|---|---|---|
+| nominal | 6,6 | 4,8 | 4,8 | 4,9 | 4,9 |
+| biais w +0,06 rad/s | 8,3 | 8,9 | 7,0 | 5,0 | 4,9 |
+| choc w 0,3 rad/s, 0,6 s | 7,0 | 5,7 | 5,3 | 5,0 | 4,9 |
+| gain linéaire ×0,8 | 11,2 | 11,6 | 7,8 | 4,9 | 4,8 |
+| gain angulaire ×0,8 | 23,9 | 18,5 | 12,2 | 5,0 | 4,9 |
+
+![Ce que chaque brique apporte](docs/figures/fig_variantes_sim.png)
+
+Déviation de **vitesse** causée par la perturbation (rad/s pour w, m/s pour v ; indépendante de l'âge de la pose) :
+
+| Cas | sans | inversion seule | FNTSM | observateur seul | FNTSM + observateur |
+|---|---|---|---|---|---|
+| biais w | +0,060 | +0,056 | +0,035 | +0,002 | +0,001 |
+| gain angulaire ×0,8 | −0,105 | −0,099 | −0,063 | −0,001 | −0,001 |
+| gain linéaire ×0,8 | −0,030 | −0,029 | −0,021 | 0,000 | 0,000 |
+| choc w (pendant 0,6 s) | +0,204 | +0,204 | +0,178 | +0,168 | +0,147 |
+
+(Le FNTSM seul redonne −0,063 rad/s en gain angulaire : c'est la valeur mesurée sur le robot, −0,063.)
+
+![Observateur : estimation de la perturbation](docs/figures/fig_observateur_sim.png)
+
+**Lecture (simulation, à confirmer sur le robot par l'étape 9)**
+- **Le gain en nominal vient de l'inversion du modèle** (`u_eq`), pas du terme glissant : « inversion seule »
+  donne le même 4,8 mm que le FNTSM. À dire tel quel dans le rapport.
+- **Le terme glissant** ne sert qu'en cas de perturbation durable et la rejette partiellement
+  (gain angulaire : 18,5 → 12,2 mm).
+- **L'observateur** annule les perturbations durables : l'erreur revient au plancher du cas nominal (≈ 5 mm).
+- **Ce plancher de 4,8 mm vaut `v × âge de la pose` (0,12 × 0,04)** : c'est une limite du capteur (pose `/odom`
+  vieillie, âge supposé et non mesuré), pas de la commande. Une prédiction de pose la réduirait ; elle n'est pas
+  implémentée (il faudrait d'abord mesurer l'âge).
+- **Aucune variante ne rejette le choc de 0,6 s** : il est plus court que la réaction de l'observateur
+  (`dob_tau` 0,3 s + retard 0,15 s). Un `dob_tau` plus petit (0,1 s) réduit un peu la déviation (+0,14 contre +0,20)
+  mais augmente l'agitation : compromis retenu, 0,3 s.
+- **Robustesse au modèle** (simulation, `dob_tau 0.4`, plante différente du modèle du contrôleur) : en nominal,
+  l'erreur réelle de l'observateur seul reste à 5,1 mm (K −10 %), 4,9 (K +10 %), 5,1 (retard +0,05 s), 5,3
+  (retard +0,10 s), contre 13,4 ; 11,0 ; 6,8 ; 7,0 mm sans boucle interne.
+- **Agitation** de w : 0,0061 (observateur seul) à 0,0070 (FNTSM + observateur) rad/s par pas, contre 0,0045 sans boucle
+  interne.
+
+**Risques sur le robot réel** (à surveiller à l'étape 9) : bruit de mesure amplifié, glissement des roues (invisible
+à l'odométrie, donc non compensé), dépassement du plafond de roue (la compensation ajoute jusqu'à 0,06 m/s et
+0,30 rad/s : bornes dans le code), erreur de retard du modèle. L'observateur n'agit qu'au bout de `dob_hold` = 0,5 s.
+
+**Essai unitaire sur le robot** (à faire avant la campagne). Attention : `$F` de l'étape 6 contient déjà
+`inner_loop:=fntsm` ; on définit donc ici `FF`, les filtres seuls, pour ne pas écraser `fntsm_dob`.
+```bash
+source ~/projet_fntsm/env.sh
+cd ~/projet_fntsm/src/tb3_fntsm/scripts
+B="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=30.0 -p kphi:=6.0 -p rate:=20.0 -p duration:=40.0 -p quant_mode:=sd"
+FF="-p corr_tau:=0.2 -p dvd_tau:=0.3"
+python3 tracking_node.py --ros-args $B -p log_extra:=true -p inner_loop:=fntsm_dob $FF -p dob_tau:=0.3 \
+    -p pert_w_gain:=0.8 -p pert_t0:=10.0 -p pert_t1:=1000.0 -p log_path:=essai_dob_gainw.csv
+python3 compare_fntsm.py fntsm_gainw_sans.csv fntsm_gainw_filtre.csv essai_dob_gainw.csv --t0 10 --t1 100
+```
+Le nœud doit afficher `boucle interne fntsm_dob (corr_tau 0.2, dvd_tau 0.3, dob_tau 0.3)` : sinon l'observateur n'est
+pas actif.
+**Attendu** : colonne `effet` ≈ −0,001 au lieu de −0,063 ; erreur loggée ≈ 2 mm ; colonnes `dh_v`, `dh_w` ≈ la
+perturbation estimée. **Si l'essai est instable ou plus agité** : `Ctrl+C`, noter le comportement, ne pas lancer
+la campagne avec cette variante.
+
+### Étape 9 : campagne d'essais répétés  ⬜
+
+**But.** Les résultats des étapes 5 à 7 sont **un essai par cas**. Pour des conclusions solides il faut :
+des **répétitions** (moyenne, écart-type, intervalle de confiance), un **ordre aléatoire** (la batterie, le sol et la
+température dérivent), des comparaisons **par paires**, et une **ablation** (que vaut chaque brique ?).
+
+**Plan** (par défaut : 4 cas × 3 configurations × 5 blocs = 60 essais, environ 1 h) :
+
+| Cas | Perturbation | Configurations comparées |
+|---|---|---|
+| `nominal` | aucune | `sans`, `fntsm`, `fntsm_dob` |
+| `biais_w` | +0,06 rad/s sur w de 10 à 25 s | idem |
+| `gain_w` | gain angulaire ×0,8 dès 10 s | idem |
+| `gain_v` | gain linéaire ×0,8 dès 10 s | idem |
+
+Un **bloc** = un essai de chaque (cas, configuration) dans un ordre mélangé ; un cercle de **3 tours exacts**
+(47,1 s) ramène le robot à son point de départ, l'arène ne dérive donc pas.
+
+```bash
+cd ~/projet_fntsm/src/tb3_fntsm/scripts
+source ~/projet_fntsm/env.sh
+chmod +x run_campagne.sh
+DRY=1 ./run_campagne.sh 1                 # 1. vérifier les commandes, sans robot
+./run_campagne.sh 5 campagne              # 2. campagne : 60 essais (pause entre blocs ; Ctrl+C = arrêt sûr)
+python3 analyse_campagne.py campagne --fig ../../docs/figures/fig_campagne     # 3. statistiques et figures
+```
+- **Reprise** : relancer la même commande ; les essais déjà faits ne sont pas refaits.
+- **Plus court** : `./run_campagne.sh 3` (36 essais, ~40 min). Avec 3 répétitions l'intervalle de confiance est large
+  (Student, 2 degrés de liberté : ± 4,3 écarts-types/√3).
+- **Complète, avec ablation** (125 essais, ~2 h 10, à répartir sur plusieurs séances) :
+  `CASES="nominal biais_w gain_w gain_v choc_w" CONFIGS="sans ff fntsm dob fntsm_dob" ./run_campagne.sh 5 campagne_complete`
+- **Ne pas toucher** au robot ni au sol entre les essais ; garder la zone libre (0,6 m + 0,5 m de marge) ; batterie
+  > 11 V (la remplacer entre deux blocs si besoin, et le noter).
+
+**Lecture de l'analyse** (`analyse_campagne.py`) : par (cas, configuration), la moyenne, l'écart-type et l'IC95 ; par
+paires (même bloc), la différence moyenne, son IC95, la variation en % et le nombre de paires où la configuration
+est meilleure ; la sensibilité de l'erreur corrigée à l'âge supposé de la pose (0, 40, 80 ms).
+- **Métrique principale pour conclure : la déviation de vitesse** (`effet`), indépendante de l'âge de la pose.
+- L'erreur loggée **sous-estime** l'erreur réelle avec boucle interne (le simulateur : 1,7 loggée pour 4,8 réelle
+  en nominal). L'erreur corrigée suppose 40 ms (validé sur simulation : 4,9 contre 4,8 mm réel) et en dépend
+  fortement : le tableau de sensibilité dit si la conclusion tient pour un âge de 0 à 80 ms.
+- « IC exclut 0 » signifie que l'effet se distingue du hasard à 95 % ; ce n'est pas une preuve de causalité
+  (un robot, un sol, une session).
+
+**Attendu** (simulation ; l'incertitude réelle sera **bien plus large** : la simulation n'a que le bruit de
+mesure, sans dérive de batterie ni de sol). Déviation de vitesse, voir le tableau de l'étape 8 ; erreur corrigée
+(40 ms) : sans 30 / FNTSM 15 / FNTSM + observateur 5 mm en gain angulaire.
+**Critères de succès** : (i) FNTSM contre sans : l'IC de la déviation de vitesse exclut 0 en gain_w et gain_v ;
+(ii) FNTSM + observateur contre FNTSM : amplitude de la déviation réduite de plus de 80 % (simulation : 97 à 99 %) ;
+(iii) agitation de w du même ordre que celle du FNTSM filtré (≈ 0,006 à 0,008 rad/s par pas). **Si (ii) échoue sur le robot**, ce n'est pas un échec du
+projet mais un résultat : le modèle du robot diffère de la simulation ; relever `dh_w` et l'écart de retard.
+
+<!-- Après la campagne, décommenter : ![Résultats de la campagne](docs/figures/fig_campagne_erreur.png) -->
+*(La figure `docs/figures/fig_campagne_erreur.png` est produite par l'analyse ; elle sera ajoutée ici après la campagne.)*
+
+### Étape 10 : perturbations physiques et mesure au sol  ⬜
+
+**But.** Jusqu'ici, toutes les perturbations sont **injectées par logiciel** sur la commande. Pour tester la
+boucle interne face à de vraies perturbations, et les mesurer sans se fier à l'odométrie.
+
+**Limite à connaître (à citer dans le rapport).** L'odométrie vient des encodeurs des roues (et du gyroscope pour le
+cap) : **un glissement de roue n'est pas vu**. Ni la boucle interne, ni l'observateur, ni l'erreur loggée ne le
+perçoivent ; seule la mesure au sol le montre. Une charge ou un frottement modéré est probablement en bonne partie
+compensé par la régulation de vitesse des roues de la carte : l'effet attendu est **faible, et il faut le mesurer
+plutôt que le supposer**.
+
+**Perturbations proposées** (dans cet ordre ; une seule à la fois ; en dessous de la charge maximale du Burger) :
+
+| Cas | Mise en place | Ce qu'elle change |
+|---|---|---|
+| `charge` | 0,5 puis 1 kg (masses fixées au ruban adhésif, **centrées et au plus bas**, rien qui dépasse) | charge des moteurs, inertie |
+| `tapis` | bande de tapis ou de tapis de yoga d'environ 0,5 × 0,3 m posée en travers du cercle, **bords scotchés et biseautés** pour éviter l'accrochage d'une roue | frottement variable, risque de glissement, une fois par tour |
+| `seuil` | passe-câble ou règle plate de 3 à 5 mm, scotché en travers du cercle | choc physique, une fois par tour |
+
+Ne pas utiliser de pente : risque de chute du robot, câbles et sol à surveiller. Rester près du robot, main
+disponible pour le `Ctrl+C`.
+
+**Mesure de vérité terrain, sans caméra** (3 tours exacts : le robot revient à son point de départ) :
+1. Avant chaque essai, **marquer au ruban adhésif** la position des deux roues au départ.
+2. Après l'arrêt, **mesurer au ruban** l'écart entre le repère et la position finale de chaque roue ; prendre la
+   moyenne (même protocole qu'à l'étape 4). Noter dans `campagne_xxx/ecarts_sol.csv`, une ligne par essai :
+   `cas,config,rep,ecart_mm` (ex. `tapis,fntsm_dob,02,18`).
+3. `run_campagne.sh` lit lui-même la pose finale `/odom` après l'arrêt (`odom_final.csv`) ; l'analyse en tire
+   l'écart de fermeture **odométrique**. **La différence entre l'écart au sol et l'écart odométrique est le
+   glissement cumulé** que ni l'odométrie ni nos commandes ne voient.
+   *(La lecture de la pose finale par `ros2 topic echo` n'a pas pu être testée hors du robot : si `odom_final.csv`
+   n'est pas écrit, utiliser `python3 odom_sol.py <log> --ros` comme à l'étape 4.)*
+
+**Option, si une caméra est disponible** (smartphone sur trépied, au-dessus de l'arène) : un marqueur de couleur sur
+le robot, suivi image par image avec OpenCV, donnerait la trajectoire réelle à quelques millimètres, donc la
+vraie erreur de suivi (et l'âge réel de la pose). À demander si l'équipe le souhaite : un script de suivi vidéo reste
+à écrire.
+
+**Plan et commandes** (3 répétitions, 3 configurations, par perturbation : 9 essais, ~10 min chacune) :
+```bash
+# 1. mettre en place la perturbation (par exemple le tapis), puis :
+CASES="tapis" CONFIGS="sans fntsm fntsm_dob" ./run_campagne.sh 3 campagne_tapis
+# 2. mesurer l'écart au sol après chaque essai et le noter dans campagne_tapis/ecarts_sol.csv
+# 3. analyse :
+python3 analyse_campagne.py campagne_tapis --fig ../../docs/figures/fig_campagne_tapis
+```
+Faire d'abord **un essai à blanc** sans perturbation (`nominal`, ruban en place) pour vérifier le protocole de mesure.
+Pour `charge` et `seuil`, remplacer `tapis` par le nom du cas. **Résultat à rapporter honnêtement, même nul** :
+« la charge de 1 kg ne dégrade pas le suivi de plus de x mm » est une conclusion valable.
+
+### Étape 11 : simulations de référence  ✅
 
 ```bash
 python3 robot_model_sim.py --comp sd                    # 4 essais : simulation contre réel
 python3 inner_loop_robot_sim.py --seeds 5               # sans / avec boucle interne, 5 perturbations
 python3 inner_loop_robot_sim.py --seeds 5 --pose-noise 1.0   # avec le bruit de pose observé sur le robot
+# les cinq variantes de boucle interne, avec la configuration retenue (filtres) :
+python3 inner_loop_robot_sim.py --variants none,ff,fntsm,dob,fntsm_dob --pose-noise 1 --dvd-tau 0.3 --corr-tau 0.2 --seeds 5
+# robustesse à une erreur de modèle (la plante diffère du modèle identifié) :
+python3 inner_loop_robot_sim.py --variants none,fntsm,dob --pose-noise 1 --dvd-tau 0.3 --corr-tau 0.2 --plant-k 0.9
+python3 inner_loop_robot_sim.py --variants none,fntsm,dob --pose-noise 1 --dvd-tau 0.3 --corr-tau 0.2 --plant-td 0.10
 ```
 
-### Étape 9 : sauvegarde git
+### Étape 12 : sauvegarde git
 
 ```bash
 cd ~/projet_fntsm/src
 git config user.name "Votre Nom"            # local (sans --global : la machine est partagée)
 git config user.email "votre.mail@exemple.fr"
-git add README.md docs tb3_fntsm/scripts/*.py tb3_fntsm/scripts/*.csv
+git add README.md docs tb3_fntsm/scripts/*.py tb3_fntsm/scripts/*.sh tb3_fntsm/scripts/*.csv tb3_fntsm/scripts/campagne*
 git commit -m "message clair"
 git push                                     # identifiant GitHub + jeton : ne JAMAIS le coller dans un chat ou un fichier
 ```
 
-### Étape 10 : rapport  ⬜
+### Étape 13 : rapport  ⬜
 
-Plan et matériaux : [§8](#8-adaptation-de-larticle-et-comparaison) (adaptation justifiée), [§7](#7-résultats-obtenus)
-(chiffres), [§11](#11-pièges-rencontrés-et-dépannage) (constats d'ingénierie).
+Plan et matériaux : [§8](#8-adaptation-de-larticle-et-comparaison) (adaptation justifiée, observateur en extension),
+[§7](#7-résultats-obtenus) (chiffres, limites de validité), [§11](#11-pièges-rencontrés-et-dépannage) (constats
+d'ingénierie). Les résultats des étapes 9 et 10 (statistiques, ablation, perturbations physiques) en sont le cœur
+scientifique : à ne rédiger qu'après les avoir obtenus.
 
 ---
 
@@ -488,6 +695,19 @@ Non mesuré : l'**âge de la pose** `/odom` (40 ms supposés dans le simulateur)
   en nominal et 0,0270 → 0,0059 en gain angulaire, sans filtres puis avec). En simulation, elle reste du même ordre
   qu'avec les filtres pour le choc (0,0072), le gain linéaire (0,0069) et le huit (0,0087).
 
+### Limites de validité des résultats actuels
+
+- **Un essai par cas** (étapes 5 à 7) : pas d'intervalle de confiance. L'étape 9 y remédie.
+- **Erreur loggée, pas erreur réelle** : la pose `/odom` est vieillie (âge supposé 40 ms, non mesuré). Avec une
+  boucle interne, l'erreur loggée sous-estime l'erreur réelle (simulation : 1,7 contre 4,8 mm en nominal).
+  L'ordre des configurations en perturbation durable est robuste à cet âge ; l'écart en nominal ne l'est pas.
+- **Perturbations injectées par logiciel** sur la commande : ce sont des perturbations d'actionneur, pas des
+  perturbations physiques (étape 10).
+- **Odométrie** : validée au sol en mouvement libre (< 0,1 % d'écart d'échelle) ; un glissement de roue n'y serait pas vu.
+- **Un robot, un sol, une session** : pas de généralisation à d'autres robots ou à d'autres sols.
+- **Simulateur** : validé sur des erreurs moyennes (à 1,5 mm près, six situations) ; moins bon sur les pics d'erreur.
+
+
 ---
 
 ## 8. Adaptation de l'article et comparaison
@@ -520,8 +740,17 @@ comme une correction **proportionnelle**, de gain τ·k1 ≈ 0,3 à 0,45 < 1. El
 
 soit 0,62 pour la vitesse angulaire (τ = 0,09 s), vérifié sur le robot (0,61), et 0,70 pour la vitesse linéaire
 (τ = 0,06 s), mesuré 0,67. C'est la **limite** de l'adaptation :
-elle réduit l'erreur sous perturbation durable sans l'annuler. Un terme intégral ou un gain plus élevé irait plus
-loin au prix d'une commande plus agitée.
+elle réduit l'erreur sous perturbation durable sans l'annuler. Un gain plus élevé irait plus loin au prix d'une
+commande plus agitée ; l'**observateur de perturbation** ci-dessous (action intégrale implicite) l'annule en régime
+établi.
+
+**Extension du projet, hors article : observateur de perturbation (DOB).** L'article, d'après son résumé, rejette les
+perturbations par le seul terme glissant ; nous y ajoutons un observateur (étape 8, `AxisDOB`) et comparons quatre
+variantes pour savoir **ce que chaque brique apporte** : inversion du modèle seule (`ff`), FNTSM adaptée (`fntsm`),
+observateur seul (`dob`), FNTSM + observateur (`fntsm_dob`). En simulation, l'inversion du modèle explique à elle seule
+le gain en nominal, le terme glissant ne rejette qu'une partie des perturbations durables, et l'observateur les annule ;
+aucune variante ne rejette un choc plus court que sa réaction. Ces résultats sont à confirmer sur le robot (étape 9). À
+présenter honnêtement : l'observateur est notre ajout, pas la méthode de l'article.
 
 **Points à vérifier dans l'article** (notes de relecture de la reproduction, à confirmer avant de les citer) :
 - équation (21) : signe de l'exposant de λ ;
@@ -550,9 +779,10 @@ paramètre décimal.
 | `vmax`, `wmax` | 0,22 ; 2,84 | bornes |
 | `v_roue_max`, `wheel_sep` | 0,20 ; 0,160 | saturation de roue et empattement |
 | `quant_mode` | `none` | `none`, `round` ou `sd` (**utiliser `sd`**) |
-| `inner_loop` | `none` | `none` ou `fntsm` |
+| `inner_loop` | `none` | `none`, `ff` (inversion du modèle), `fntsm`, `dob` (inversion + observateur) ou `fntsm_dob` |
+| `dob_tau`, `dob_hold` | 0,3 ; 0,5 | observateur : constante du filtre Q (s) ; délai avant application après l'engagement (s) |
 | `k1`, `k2` / `k1v`, `k2v` | 5,0 ; 1,0 | gains de la boucle interne, axe angulaire / linéaire |
-| `corr_tau`, `dvd_tau` | 0,0 ; 0,15 | filtres de la boucle interne (s) : correction et dérivée de la consigne (étape 6 : essayer 0,2 et 0,3) |
+| `corr_tau`, `dvd_tau` | 0,0 ; 0,15 | filtres de la boucle interne (s) : correction et dérivée de la consigne (**configuration retenue : 0,2 et 0,3**) |
 | `pert_t0`, `pert_t1` | 10,0 ; 25,0 | fenêtre de perturbation (s de suivi) |
 | `pert_w_bias`, `pert_v_bias` | 0,0 | biais (rad/s, m/s) ; bornés à ±0,3 et ±0,05 |
 | `pert_w_gain`, `pert_v_gain` | 1,0 | facteur sur la commande ; borné à 0,5 … 1,5 |
@@ -569,7 +799,9 @@ paramètre décimal.
 Suivi (`tracking_node.py`) : `t, state, x, y, phi, xr, yr, phir, xe, ye, phie, v_cmd, w_cmd`
 (états `ALIGN`, `DRIVE`, `TURN`, `TRACK`). Colonnes ajoutées si boucle interne, perturbation ou `log_extra:=true` :
 `vd, wd` (consignes de Kanayama), `v_meas, w_meas` (vitesses mesurées filtrées), `v_sent, w_sent` (commandes
-envoyées après saturation et quantification).
+envoyées après saturation et quantification). Avec une variante `dob` ou `fntsm_dob` : `dh_v, dh_w` (perturbation
+estimée par l'observateur, en m/s et rad/s). `run_campagne.sh` écrit en plus `odom_final.csv` (pose `/odom` après
+l'arrêt) ; `ecarts_sol.csv` (`cas,config,rep,ecart_mm`) se remplit à la main.
 Échelon (`essai_echelon.py`) : `t, phase, v_cmd, w_cmd, t_change, x, y, phi, v_odom, w_odom`.
 L'erreur loggée `hypot(xe, ye)` est celle que voit le contrôleur (pose `/odom` vieillie) : ce n'est pas la
 vérité terrain.
@@ -588,6 +820,8 @@ vérité terrain.
 | Les nouveaux paramètres sont ignorés | anciens fichiers encore utilisés | `grep -c "InnerLoop" tracking_node.py` doit afficher ≥ 3 ; recopier les fichiers |
 | Vitesse `/odom` aberrante (pics à 125 rad/s, ±22 %) | bruit de l'odométrie du robot | moyenne glissante sur 3 points et rejet des pics (déjà dans le nœud) ; identifier sur les distances intégrées |
 | Erreur loggée ≈ 1 mm avec la boucle interne | la pose vue par le contrôleur est vieillie (≈ 40 ms supposés) | juger sur l'erreur sous perturbation et la colonne `effet` |
+| Erreur de suivi réelle ≈ 5 mm même avec la meilleure commande | plancher `v × âge de la pose` (0,12 m/s × 0,04 s) : l'âge de la pose `/odom` est supposé, pas mesuré | conclure sur la déviation de vitesse ; citer le tableau de sensibilité à l'âge ; mesurer l'âge (caméra) si possible |
+| L'erreur loggée baisse beaucoup plus que l'erreur réelle avec la boucle interne | la boucle interne réagit à une pose vieillie : elle réduit l'erreur **vue**, pas l'erreur réelle | comparer l'erreur corrigée de l'âge et la déviation de vitesse (`analyse_campagne.py`) |
 | Fermeture de 3 tours lue sur le log < mesure au sol | le log s'arrête au dernier ordre, le robot avance encore de ≈ 1,5 cm | `odom_sol.py … --ros` lit la pose après l'arrêt |
 
 ---
@@ -618,13 +852,18 @@ vérité terrain.
 | 13/11 | README et figures |
 | 13/11 | Étape 7 sur le robot (gain linéaire, choc, huit) : erreurs moyennes à 1,5 mm du simulateur ; pas de rejet du choc court |
 | 13/11 | Agitation de la commande : cause identifiée (bruit de pose), filtres `corr_tau`/`dvd_tau` ajoutés au nœud, **confirmés sur le robot** (agitation de w ÷ 2 en nominal, ÷ 4,6 en gain ×0,8, même rejet de la perturbation) |
-| | **À faire** : rapport ; optionnel : biais de w avec filtres |
+| 13/11 | Article identifié (titre, auteurs) : pas d'observateur dans son résumé. **Observateur de perturbation ajouté** (extension du projet) : 5 variantes `inner_loop`, validées en simulation (le vrai nœud dans un harnais factice) |
+| 13/11 | Campagne d'essais répétés préparée (`run_campagne.sh`, `analyse_campagne.py`), protocole des perturbations physiques |
+| | **À faire** : étape 9 (campagne), étape 10 (perturbations physiques), puis rapport |
 
 ---
 
 ## 14. Références
 
-- Xie et al., 2021, *Computers & Electrical Engineering*, 96, 107488 (article imposé).
+- H. Xie, J. Zheng, R. Chai, H. T. Nguyen, « Robust tracking control of a differential drive wheeled mobile robot
+  using fast nonsingular terminal sliding mode », *Computers & Electrical Engineering*, 96, 2021, 107488
+  (article imposé). Son résumé annonce une structure interne/externe, une boucle interne FNTSM qui rejette les
+  perturbations en temps fini, et ne mentionne pas d'observateur de perturbation (texte complet à relire).
 - Y. Kanayama, Y. Kimura, F. Miyazaki, T. Noguchi, « A stable tracking control method for an autonomous mobile
   robot », *IEEE ICRA*, 1990 (loi de suivi de la boucle externe).
 - Documentation TurtleBot3 (ROBOTIS), ROS 2 Humble.

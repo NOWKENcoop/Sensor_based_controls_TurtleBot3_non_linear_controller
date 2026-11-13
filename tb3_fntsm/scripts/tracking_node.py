@@ -8,8 +8,11 @@ Lit /odom, publie /cmd_vel. Le type du message depend de l'installation :
 Par defaut (cmd_type:=auto) le noeud lit le type attendu par l'abonne de /cmd_vel.
 
 Chaine de commande (identique a inner_loop_robot_sim.py) :
-    Tracker.step (Kanayama) -> [inner_loop:=fntsm] boucle interne FNTSM adaptee (inner_loop.py)
+    Tracker.step (Kanayama) -> [inner_loop] boucle interne (inner_loop.py) -> saturation roues
     -> [pert_*] perturbation injectee -> saturation roues -> [quant_mode] quantification -> /cmd_vel
+inner_loop : none (aucune) | ff (inversion du modele seule) | fntsm (inversion + terme glissant de l'article adapte)
+             | dob (inversion + observateur de perturbation) | fntsm_dob (les trois).
+L'observateur (dob_tau) est une extension du projet, absente du resume de l'article.
 Par defaut (inner_loop:=none, quant_mode:=none, pas de perturbation) : v_cmd = vd, comportement historique,
 en-tete du log inchange. Les colonnes vd, wd, v_meas, w_meas, v_sent, w_sent sont ajoutees au log
 des qu'une boucle interne, une perturbation ou log_extra:=true est active.
@@ -56,7 +59,9 @@ class TrackingNode(Node):
         P("v_roue_max", 0.20)          # vitesse max par roue (m/s) ; 0.0 = desactive
         P("wheel_sep", 0.160)          # ecartement des roues du Burger (m)
         P("quant_mode", "none")        # none | round | sd : compense la troncature au centieme du robot
-        P("inner_loop", "none")        # none | fntsm : boucle interne FNTSM adaptee (inner_loop.py)
+        P("inner_loop", "none")        # none | ff | fntsm | dob | fntsm_dob (inner_loop.py)
+        P("dob_tau", 0.3)              # s : constante de temps du filtre Q de l'observateur (variantes *dob)
+        P("dob_hold", 0.5)             # s : delai apres l'engagement avant d'appliquer l'observateur
         P("k1", 5.0); P("k2", 1.0)     # gains de la boucle interne, axe angulaire
         P("k1v", 5.0); P("k2v", 1.0)   # gains de la boucle interne, axe lineaire
         P("corr_tau", 0.0)             # s : filtre passe-bas sur la correction (0 = aucun ; essai conseille 0.2)
@@ -85,11 +90,14 @@ class TrackingNode(Node):
         self.n_stop = 0                # nombre de zeros publies apres la fin
         self.finished = False          # True -> la boucle principale quitte
         self.quant = CmdQuantizer(g("quant_mode"))
-        if g("inner_loop") not in ("none", "fntsm"):
-            raise ValueError("inner_loop doit valoir none ou fntsm")
+        if g("inner_loop") not in ("none", "ff", "fntsm", "dob", "fntsm_dob"):
+            raise ValueError("inner_loop doit valoir none, ff, fntsm, dob ou fntsm_dob")
+        il = g("inner_loop")
+        self.use_dob = "dob" in il
         self.inner = (InnerLoop(k1v=g("k1v"), k2v=g("k2v"), k1w=g("k1"), k2w=g("k2"), ts=1.0 / g("rate"),
-                               dvd_tau=g("dvd_tau"), corr_tau=g("corr_tau"))
-                      if g("inner_loop") == "fntsm" else None)
+                               dvd_tau=g("dvd_tau"), corr_tau=g("corr_tau"), sliding=("fntsm" in il),
+                               dob_tau=(g("dob_tau") if self.use_dob else 0.0), dob_hold=g("dob_hold"))
+                      if il != "none" else None)
         self.inner_on = False
         self.mav, self.maw = MovingAverage3(1.0), MovingAverage3(4.0)   # filtre la vitesse /odom (pics rejetes)
         self.vm = self.wm = 0.0
@@ -106,6 +114,8 @@ class TrackingNode(Node):
         head = ["t", "state", "x", "y", "phi", "xr", "yr", "phir", "xe", "ye", "phie", "v_cmd", "w_cmd"]
         if self.extra:
             head += ["vd", "wd", "v_meas", "w_meas", "v_sent", "w_sent"]
+            if self.use_dob:
+                head += ["dh_v", "dh_w"]                   # perturbation estimee par l'observateur
         self.log.writerow(head)
         self.timer = self.create_timer(1.0 / g("rate"), self.on_timer)
         self.get_logger().info("tracking_node pret : attend /odom")
@@ -133,7 +143,9 @@ class TrackingNode(Node):
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
                                f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
                                f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}, boucle interne {g('inner_loop')}"
-                               + (f" (corr_tau {g('corr_tau')}, dvd_tau {g('dvd_tau')})" if g('inner_loop') == 'fntsm' else ""))
+                               + (f" (corr_tau {g('corr_tau')}, dvd_tau {g('dvd_tau')}"
+                                  + (f", dob_tau {g('dob_tau')}" if self.use_dob else "") + ")"
+                                  if g('inner_loop') != 'none' else ""))
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
@@ -201,9 +213,10 @@ class TrackingNode(Node):
         trk = info["state"] == "TRACK"
         if self.inner is not None and trk:
             if not self.inner_on:
-                self.inner.reset()
+                self.inner.reset(self.vm, self.wm)
                 self.inner_on = True
             v, w = self.tracker._sat(*self.inner.step(vd, wd, self.vm, self.wm, dt))
+            self.inner.note_sent(v, w)          # commande reellement emise (avant perturbation) : modele de l'observateur
         elif not trk:
             self.inner_on = False
         vs, ws = self.pert(v, w, self.tracker.s) if trk else (v, w)     # perturbation (si active)
@@ -217,7 +230,8 @@ class TrackingNode(Node):
                            f"{info.get('xe', float('nan')):.4f}", f"{info.get('ye', float('nan')):.4f}",
                            f"{info.get('phie', float('nan')):.4f}", f"{v:.4f}", f"{w:.4f}"]
                           + ([f"{vd:.4f}", f"{wd:.4f}", f"{self.vm:.4f}", f"{self.wm:.4f}",
-                              f"{vs:.4f}", f"{ws:.4f}"] if self.extra else []))
+                              f"{vs:.4f}", f"{ws:.4f}"] if self.extra else [])
+                          + ([f"{self.inner.d_hat[0]:.4f}", f"{self.inner.d_hat[1]:.4f}"] if self.use_dob else []))
         tr = self.tracker
         if tr.t_engage is not None and tr.state == "TRACK" and tr.s >= self.g("duration"):
             self.done = True

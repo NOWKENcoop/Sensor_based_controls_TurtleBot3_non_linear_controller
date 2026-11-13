@@ -123,7 +123,7 @@ def fig_architecture(out):
     xs = [0.2, 2.35, 4.5, 6.65, 8.8, 10.95]
     box(xs[0], y, w, h, "Référence", "cercle / huit\n(xr, yr, φr, vr, wr)")
     box(xs[1], y, w, h, "Kanayama", "kx 1,7 · ky 30 · kφ 6\n→ vd, wd")
-    box(xs[2], y, w, h, "Boucle interne", "FNTSM adaptée\n(inner_loop:=fntsm)", ec=BLUE, lw=2.0)
+    box(xs[2], y, w, h, "Boucle interne", "FNTSM + observateur\n(inner_loop:=…)", ec=BLUE, lw=2.0)
     box(xs[3], y, w, h, "Perturbation", "essais seulement\n(pert_*)", ls=(0, (4, 3)))
     box(xs[4], y, w, h, "Saturation", "roue ≤ 0,20 m/s\n(courbure conservée)")
     box(xs[5], y, w, h, "Quantification", "au centième\nquant_mode:=sd")
@@ -327,6 +327,88 @@ def fig_simu_gainw(out):
     save(fig, out, "fig_simu_gain_w.png")
 
 
+def _sim_ns(**kw):
+    import argparse as ap_
+    d = dict(k1=5.0, k2=1.0, k1v=5.0, k2v=1.0, cmax_v=0.06, cmax_w=0.30, noise=0.05, meas_eq=False,
+             pose_noise=1.0, corr_tau=0.2, dvd_tau=0.3, dob_tau=0.3, dob_hold=0.5, plant_k=1.0, plant_td=0.0)
+    d.update(kw)
+    return ap_.Namespace(**d)
+
+
+VARIANT_COL = {"none": ORANGE, "ff": "#52514e", "fntsm": BLUE, "dob": VIOLET, "fntsm_dob": AQUA}
+VARIANT_LAB = {"none": "sans boucle interne", "ff": "inversion seule", "fntsm": "FNTSM (article adapté)",
+               "dob": "observateur seul", "fntsm_dob": "FNTSM + observateur"}
+
+
+def fig_observateur_sim(out):
+    """SIMULATION : ce que fait l'observateur de perturbation (extension du projet, absente de l'article)."""
+    import inner_loop_robot_sim as S
+    p = _sim_ns()
+    traj = lambda: Circle(0, 0, 0, 0.3, 0.12)
+    fig, axs = plt.subplots(1, 3, figsize=(14.2, 4.0), gridspec_kw=dict(width_ratios=[1.25, 1, 1]))
+    ax = axs[0]
+    pk = dict(t0=10.0, t1=1e9, w_gain=0.8)
+    for v in ("none", "fntsm", "fntsm_dob"):
+        T, E, ET, WC, VC = S.simulate(traj, 40, v, pk, p, seed=2)
+        ax.plot(T, [1000 * e for e in ET], color=VARIANT_COL[v], lw=1.5)
+        ax.text(T[-1] + 0.4, 1000 * sum(ET[-40:]) / 40, VARIANT_LAB[v], color=INK, fontsize=8.6, va="center")
+    ax.axvline(10, color=INK2, lw=1.1, ls=(0, (4, 3)))
+    ax.text(10.4, 38.5, "gain angulaire ×0,8", fontsize=8.6, color=INK2, va="top")
+    ax.set_xlim(0, 58); ax.set_ylim(0, 40)
+    ax.set_xlabel("temps de suivi (s)"); ax.set_ylabel("erreur de position réelle (mm)")
+    ax.set_title("Gain angulaire dégradé", loc="left")
+    for ax, pk, t_end, ttl, lab in ((axs[1], dict(t0=10.0, t1=25.0, w_bias=0.06), 40, "Biais de +0,06 rad/s sur w", 0.06),
+                                    (axs[2], dict(t0=15.0, t1=15.6, w_bias=0.30), 25, "Choc de 0,3 rad/s pendant 0,6 s", 0.30)):
+        tr = {}
+        S.simulate(traj, t_end, "dob", pk, p, seed=2, trace=tr)
+        t = tr["t"]
+        true = [pk["w_bias"] if pk["t0"] <= x < pk["t1"] else 0.0 for x in t]
+        ax.plot(t, true, color=INK2, lw=1.3, ls=(0, (4, 3)))
+        ax.plot(t, tr["dh_w"], color=AQUA, lw=1.8)
+        xl = pk["t0"] + 0.5 if lab < 0.1 else pk["t1"] + 1.5
+        ax.text(xl, lab * (0.42 if lab < 0.1 else 0.62), "perturbation estimée", color=AQUA, fontsize=8.8, ha="left")
+        if lab < 0.1:
+            ax.text(pk["t1"] + 1.0, lab * 0.85, "perturbation injectée", color=INK2, fontsize=8.8, ha="left")
+        else:
+            ax.text(xl, lab * 1.12, "perturbation injectée", color=INK2, fontsize=8.8, ha="left")
+        ax.set_xlim(0, t_end); ax.set_ylim(-0.05 * lab, 1.32 * lab)
+        ax.set_xlabel("temps de suivi (s)"); ax.set_ylabel("perturbation équivalente sur w (rad/s)")
+        ax.set_title(ttl, loc="left")
+    fig.suptitle("Simulation : l'observateur de perturbation estime et annule un biais durable, pas un choc plus court que lui",
+                 fontsize=11, fontweight="bold", y=1.03, x=0.01, ha="left")
+    fig.tight_layout()
+    save(fig, out, "fig_observateur_sim.png")
+
+
+def fig_variantes_sim(out):
+    """SIMULATION : erreur de position RELLE par cas et par variante de boucle interne."""
+    import inner_loop_robot_sim as S
+    p = _sim_ns()
+    traj = lambda: Circle(0, 0, 0, 0.3, 0.12)
+    cases = [("nominal", "nominal"), ("biais_w", "biais w\n+0,06 rad/s"), ("choc_w", "choc w\n0,6 s"),
+             ("gain_v", "gain linéaire\n×0,8"), ("gain_w", "gain angulaire\n×0,8")]
+    variants = ["none", "ff", "fntsm", "dob", "fntsm_dob"]
+    fig, ax = plt.subplots(figsize=(11.6, 4.3))
+    bw = 0.16
+    for j, v in enumerate(variants):
+        for i, (cn, _) in enumerate(cases):
+            vals = []
+            for sd in (1, 2, 3):
+                T, E, ET, WC, VC = S.simulate(traj, 40, v, S.SCEN[cn], p, seed=sd)
+                vals.append(1000 * sum(ET) / len(ET))
+            m = sum(vals) / len(vals)
+            x = i + (j - 2) * (bw + 0.01)
+            ax.bar(x, m, bw, color=VARIANT_COL[v], edgecolor=SURF, lw=1.5, label=VARIANT_LAB[v] if i == 0 else None)
+            ax.text(x, m + 0.5, f"{m:.1f}".replace(".", ","), ha="center", fontsize=7.6, color=INK2)
+    ax.set_xticks(range(len(cases)))
+    ax.set_xticklabels([c[1] for c in cases])
+    ax.set_ylabel("erreur de position réelle moyenne (mm)")
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="upper left", fontsize=8.6, ncol=1)
+    ax.set_title("Simulation : ce que chaque brique apporte (cercle R = 0,3 m, 40 s, 3 tirages de bruit)", loc="left")
+    save(fig, out, "fig_variantes_sim.png")
+
+
 def fig_agitation(out):
     """Agitation de la commande (variation moyenne d'un pas au suivant) mesuree sur le robot."""
     RUG = {  # scenario : {axe : (sans, avec, avec + filtres)}
@@ -372,6 +454,8 @@ def main():
     fig_resultats(out)
     fig_simu_gainw(out)
     fig_agitation(out)
+    fig_observateur_sim(out)
+    fig_variantes_sim(out)
 
 
 if __name__ == "__main__":

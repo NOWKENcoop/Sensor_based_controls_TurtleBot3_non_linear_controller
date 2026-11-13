@@ -48,19 +48,37 @@ SCEN = {
 }
 
 
-def simulate(traj_fn, duration, inner, pert_kw, p, seed=1):
+VARIANTS = ("none", "ff", "fntsm", "dob", "fntsm_dob")
+
+
+def make_loop(variant, p):
+    """Meme correspondance que tracking_node.py (parametre inner_loop)."""
+    if variant == "none":
+        return None
+    return InnerLoop(k1v=p.k1v, k2v=p.k2v, k1w=p.k1, k2w=p.k2, ts=TS,
+                     meas_eq=p.meas_eq, cmax_v=p.cmax_v, cmax_w=p.cmax_w,
+                     dvd_tau=getattr(p, "dvd_tau", 0.15), corr_tau=getattr(p, "corr_tau", 0.0),
+                     sliding=("fntsm" in variant),
+                     dob_tau=(getattr(p, "dob_tau", 0.3) if "dob" in variant else 0.0),
+                     dob_hold=getattr(p, "dob_hold", 0.5))
+
+
+def simulate(traj_fn, duration, inner, pert_kw, p, seed=1, trace=None):
+    """inner : variante (str, voir VARIANTS) ; True / False acceptes (fntsm / none).
+    trace : dict optionnel, rempli avec t, dh_w, dh_v (perturbation estimee par l'observateur) et w_pert (biais w injecte)."""
+    variant = inner if isinstance(inner, str) else ("fntsm" if inner else "none")
     rng = random.Random(seed)
-    ax_v = Axe(0.997, 0.11, 0.06)
-    ax_w = Axe(0.947, 0.04, 0.09)
+    # plante reelle ; le controleur garde le modele NOMINAL identifie (ecart possible : --plant-k, --plant-td)
+    kscale, tdadd = getattr(p, "plant_k", 1.0), getattr(p, "plant_td", 0.0)
+    ax_v = Axe(0.997 * kscale, 0.11 + tdadd, 0.06)
+    ax_w = Axe(0.947 * kscale, 0.04 + tdadd, 0.09)
     pose = [0.0, 0.0, 0.0]
     hist = [tuple(pose)] * (round(0.04 / DT) + 1)
     traj = traj_fn()
     tr = Tracker(traj, mode="hybrid", kx=1.7, ky=30.0, kphi=6.0, v_roue_max=0.20)
     quant = CmdQuantizer("sd")
     pert = Perturbation(**pert_kw)
-    loop = InnerLoop(k1v=p.k1v, k2v=p.k2v, k1w=p.k1, k2w=p.k2, ts=TS,
-                     meas_eq=p.meas_eq, cmax_v=p.cmax_v, cmax_w=p.cmax_w,
-                     dvd_tau=getattr(p, "dvd_tau", 0.15), corr_tau=getattr(p, "corr_tau", 0.0)) if inner else None
+    loop = make_loop(variant, p)
     mav, maw = MovingAverage3(1.0), MovingAverage3(4.0)
     v_real = w_real = 0.0
     vm = wm = 0.0
@@ -83,9 +101,14 @@ def simulate(traj_fn, duration, inner, pert_kw, p, seed=1):
         v_c, w_c = v_d, w_d
         if loop is not None and trk:
             if not inner_on:
-                loop.reset()
+                loop.reset(vm, wm)
                 inner_on = True
             v_c, w_c = tr._sat(*loop.step(v_d, w_d, vm, wm, TS))
+            loop.note_sent(v_c, w_c)
+            if trace is not None:
+                trace.setdefault("t", []).append(s_before)
+                trace.setdefault("dh_w", []).append(loop.d_hat[1])
+                trace.setdefault("dh_v", []).append(loop.d_hat[0])
         elif not trk:
             inner_on = False
         if trk:
@@ -157,39 +180,52 @@ def main():
     ap.add_argument("--dvd-tau", type=float, default=0.15, help="filtre de la derivee de la consigne (s)")
     ap.add_argument("--corr-tau", type=float, default=0.0, help="filtre passe-bas sur la correction u_r (s) ; 0 = aucun")
     ap.add_argument("--seeds", type=int, default=1, help="nombre de tirages du bruit de mesure (moyenne)")
+    ap.add_argument("--variants", default="none,fntsm", help="variantes comparees, parmi " + ",".join(VARIANTS))
+    ap.add_argument("--dob-tau", type=float, default=0.3, help="constante de temps du filtre Q de l'observateur (s)")
+    ap.add_argument("--dob-hold", type=float, default=0.5, help="delai avant application de l'observateur (s)")
+    ap.add_argument("--plant-k", type=float, default=1.0,
+                    help="facteur sur les gains K de la PLANTE (le controleur garde le modele nominal)")
+    ap.add_argument("--plant-td", type=float, default=0.0,
+                    help="retard supplementaire (s) de la PLANTE (le controleur garde le modele nominal)")
+    ap.add_argument("--scenarios", default=",".join(SCEN), help="scenarios, parmi " + ",".join(SCEN))
     p = ap.parse_args()
     traj = lambda: Circle(0, 0, 0, 0.3, 0.12)
+    variants = [v.strip() for v in p.variants.split(",")]
+    scen = [n.strip() for n in p.scenarios.split(",")]
+    for v in variants:
+        if v not in VARIANTS:
+            raise SystemExit(f"variante inconnue : {v} (choix : {', '.join(VARIANTS)})")
+    for n in scen:
+        if n not in SCEN:
+            raise SystemExit(f"scenario inconnu : {n} (choix : {', '.join(SCEN)})")
     print(f"boucle interne : k1={p.k1} k2={p.k2} (angulaire) ; k1v={p.k1v} k2v={p.k2v} (lineaire) ; "
-          f"u_eq avec {'mesure y' if p.meas_eq else 'consigne v_d'} ; {p.seeds} tirage(s) de bruit\n")
-    H = f"{'log':>5s} {'vraie':>5s} {'vr.max':>6s} {'pic':>5s} {'retour':>7s}"
-    print(f"{'scenario':10s} | {'SANS boucle interne':^30s} | {'AVEC boucle interne FNTSM':^30s}")
-    print(f"{'':10s} | {H} | {H}")
-    rough = []
-    for name, pk in SCEN.items():
+          f"u_eq avec {'mesure y' if p.meas_eq else 'consigne v_d'} ; dob_tau={p.dob_tau} ; "
+          f"filtres corr_tau={p.corr_tau} dvd_tau={p.dvd_tau} ; bruit de pose {p.pose_noise} mm ; "
+          f"plante K x{p.plant_k}, retard +{p.plant_td} s ; {p.seeds} tirage(s) de bruit\n")
+    res = {}
+    for name in scen:
+        pk = SCEN[name]
         t0 = pk.get("t0")
-        row = []
-        for inner in (False, True):
+        for v in variants:
             runs = []
             for sd in range(1, p.seeds + 1):
-                T, E, ET, WC, VC = simulate(traj, 40, inner, pk, p, seed=sd)
+                T, E, ET, WC, VC = simulate(traj, 40, v, pk, p, seed=sd)
                 runs.append(stats(T, E, ET, t0, WC, VC))
-            row.append(mean_stats(runs))
-
-        def f(s):
-            if "pic" in s:
-                return (f"{s['moy']:5.1f} {s['vraie_moy']:5.1f} {s['vraie_max']:6.1f} {s['pic']:5.1f} "
-                        f"{s['rec']:6.1f}s")
-            return f"{s['moy']:5.1f} {s['vraie_moy']:5.1f} {s['vraie_max']:6.1f} {'-':>5s} {'-':>7s}"
-        print(f"{name:10s} | {f(row[0])} | {f(row[1])}")
-        rough.append((name, row[0], row[1]))
+            res[(name, v)] = mean_stats(runs)
+    W = 19
+    print(f"{'scenario':10s} | " + " | ".join(f"{v:^{W}s}" for v in variants))
+    print(f"{'':10s} | " + " | ".join(f"{'log vraie vr.max':^{W}s}" for _ in variants))
+    for name in scen:
+        print(f"{name:10s} | " + " | ".join(
+            f"{res[(name, v)]['moy']:5.1f} {res[(name, v)]['vraie_moy']:5.1f} {res[(name, v)]['vraie_max']:6.1f}"
+            for v in variants))
     print("\n(erreurs en mm.  log = moyenne de l'erreur LOGGEE (pose /odom vieillie de 40 ms, celle que mesure "
-          "le robot reel) ;\n vraie = moyenne de l'erreur reelle ; vr.max = maximum de l'erreur reelle ; "
-          "pic = maximum de l'erreur reelle apres le debut de la perturbation ;\n retour = duree pour rester sous "
-          "15 mm apres ce pic ; 'nans' = ne revient jamais sous 15 mm, '0.0s' = le pic reste sous 15 mm)")
-    print("\nrugosite de la commande (variation moyenne d'un pas au suivant) :")
-    print(f"{'scenario':10s} | {'sans : v (m/s)':>14s} {'w (rad/s)':>10s} | {'avec : v (m/s)':>14s} {'w (rad/s)':>10s}")
-    for name, a, b in rough:
-        print(f"{name:10s} | {a['rug_v']:14.4f} {a['rug_w']:10.4f} | {b['rug_v']:14.4f} {b['rug_w']:10.4f}")
+          "le robot reel) ;\n vraie = moyenne de l'erreur reelle ; vr.max = maximum de l'erreur reelle)")
+    print("\nrugosite de la commande (variation moyenne d'un pas au suivant), v (m/s) puis w (rad/s) :")
+    print(f"{'scenario':10s} | " + " | ".join(f"{v:^{W}s}" for v in variants))
+    for name in scen:
+        print(f"{name:10s} | " + " | ".join(
+            f"{res[(name, v)]['rug_v']:8.4f} {res[(name, v)]['rug_w']:8.4f} " for v in variants))
 
 
 if __name__ == "__main__":
