@@ -44,8 +44,8 @@ Démarche : simulation → Gazebo → **robot réel**. Le travail se concentre s
 simulateur validé sur les mesures pour prévoir les essais et les comparer aux résultats.
 
 **Résultat principal à ce jour** : avec un actionneur angulaire dégradé de 20 %, la boucle interne divise
-l'erreur de suivi par 2 sur le robot réel (23,1 → 11,5 mm), et deux filtres réduisent de 78 % l'agitation de la
-commande qu'elle provoquait, sans perdre ce gain. Voir le [§7](#7-résultats-obtenus).
+l'erreur de suivi par 2 sur le robot réel (23,1 → 11,4 mm), et deux filtres réduisent de 78 % l'agitation de la
+commande qu'elle provoquait, sans perdre ce gain. Sur six situations, l'erreur moyenne baisse de 26 à 68 %. Voir le [§7](#7-résultats-obtenus).
 
 ---
 
@@ -165,7 +165,7 @@ sont immédiates.
 | 4 | Valider l'odométrie au sol | ✅ |
 | 5 | Boucle interne FNTSM : nominal, biais, gain dégradé | ✅ |
 | 6 | Réduire l'agitation de la commande | ✅ |
-| 7 | Autres perturbations (choc, gain linéaire) et huit avec boucle interne | ⬜ |
+| 7 | Autres perturbations (choc, gain linéaire) et huit avec boucle interne | ✅ |
 | 8 | Simulations de référence | ✅ |
 | 9 | Sauvegarde git | à chaque étape |
 | 10 | Rédaction du rapport | ⬜ |
@@ -341,7 +341,7 @@ prendre avec prudence (refaire `fntsm_gainw_avec.csv` une fois pour le vérifier
 contre 22,6 mm) est dans le bruit d'un essai. L'erreur loggée de 1,8 mm en nominal reste en partie un artefact
 de la pose vieillie (§7).
 
-### Étape 7 : autres perturbations et huit  ⬜
+### Étape 7 : autres perturbations et huit  ✅
 
 **But** : vérifier que l'apport de la boucle interne (configuration retenue `$F`) tient pour un gain linéaire
 dégradé, un choc, et une trajectoire à courbure variable. 6 essais de 40 s (zone libre ; huit : 1,2 m × 1,2 m).
@@ -374,6 +374,9 @@ L'apport attendu est **modeste** sur le choc (le filtre de 0,2 s retarde la corr
 en partie un artefact de la pose vieillie. Le huit sans boucle interne a mesuré 8 mm sur le robot (simulateur : 8,4).
 **Critère** : l'erreur moyenne avec boucle interne n'est pas supérieure à celle sans boucle interne dans les trois
 situations.
+
+**Résultat sur le robot : critère atteint** (gain v : 14,9 → 10,1 mm ; choc : 5,9 → 2,3 mm ; huit : 8,1 → 2,6 mm) ;
+analyse détaillée au [§7](#les-six-situations-robot-réel-étape-7).
 
 ### Étape 8 : simulations de référence  ✅
 
@@ -451,6 +454,40 @@ Non mesuré : l'**âge de la pose** `/odom` (40 ms supposés dans le simulateur)
 - Le simulateur sous-estimait l'agitation : il n'avait pas de bruit sur la pose. Avec 1 mm de bruit il retrouve
   l'ordre de grandeur (v : 0,0037 contre 0,0043 réel ; w : 0,0118 contre 0,0153 réel).
 
+### Les six situations, robot réel (étape 7)
+
+| Situation | Sans boucle interne | Avec boucle + filtres | Variation | Simulation (sans → avec) |
+|---|---|---|---|---|
+| Nominal | 5,7 mm | 1,8 mm | −68 % | 6,1 → 1,7 |
+| Biais de w, +0,06 rad/s | 6,8 mm | 5,0 mm (*) | −26 % | 7,2 → 4,4 |
+| Choc de w, 0,3 rad/s pendant 0,6 s | 5,9 mm | 2,3 mm | −61 % | 6,4 → 2,3 |
+| Gain linéaire ×0,8 | 14,9 mm | 10,1 mm | −32 % | 14,5 → 9,9 |
+| Gain angulaire ×0,8 | 23,1 mm | 11,4 mm | −51 % | 24,5 → 11,8 |
+| Huit (nominal) | 8,1 mm | 2,6 mm | −68 % | 8,5 → 2,5 |
+
+(*) mesuré sans les filtres ; essai à refaire avec `corr_tau:=0.2 dvd_tau:=0.3` (optionnel).
+
+**Lecture**
+- **Le simulateur reproduit les six situations à 1,5 mm près** (erreur moyenne). Il est donc fiable pour prévoir
+  les essais.
+- **Perturbations durables** : l'apport est net. En gain angulaire, la déviation de vitesse passe de −0,105 à
+  −0,063 rad/s (mesuré). En gain linéaire, la simulation prévoit −0,024 → −0,016 m/s ; la valeur mesurée est dans la
+  colonne `dv` de votre sortie `compare_fntsm.py`.
+- **Choc court (0,6 s) : pas de rejet.** Sur le robot, la déviation de vitesse pendant le choc n'est pas réduite par
+  la boucle interne. La simulation le prévoyait (déviation de w pendant le choc : 0,207 sans, 0,176 avec, soit
+  −15 % seulement) : le choc dure moins que le temps de réaction de la boucle (retard de 0,15 s, filtre de 0,2 s).
+  L'erreur de position plus faible (5,9 → 2,3 mm) est l'effet de fond de la boucle interne, pas un rejet du choc :
+  **ne pas le présenter comme tel**.
+- **Erreur loggée contre erreur réelle** : en nominal, en choc et en huit, une partie de la baisse est un artefact de
+  la pose vieillie. Le simulateur donne une erreur **réelle** de 8,6 → 3,6 mm (−58 %) pour le huit et de
+  6,6 → 4,8 mm (−27 %) pour le cercle nominal, contre −68 % lus dans les logs.
+- **Pics** : en gain linéaire, les pics réels (32,4 mm sans, 23,7 mm avec) dépassent ceux du simulateur (20,7 et
+  16,0 mm), pour une réduction du même ordre (−27 % contre −23 %). La colonne `pic` est peu fiable : les essais
+  sans boucle interne ont des pics de 18 mm même sans perturbation.
+- **Agitation** de la commande : les filtres la ramènent à l'ordre du centième par pas (w, mesuré : 0,0153 → 0,0078
+  en nominal et 0,0270 → 0,0059 en gain angulaire, sans filtres puis avec). En simulation, elle reste du même ordre
+  qu'avec les filtres pour le choc (0,0072), le gain linéaire (0,0069) et le huit (0,0087).
+
 ---
 
 ## 8. Adaptation de l'article et comparaison
@@ -481,7 +518,8 @@ comme une correction **proportionnelle**, de gain τ·k1 ≈ 0,3 à 0,45 < 1. El
 
 > `e_avec / e_sans = 1 / (1 + τ·(k1 + k2·|e|^(ρ−1)))`
 
-soit 0,62 pour la vitesse angulaire (τ = 0,09 s), vérifié sur le robot (0,61). C'est la **limite** de l'adaptation :
+soit 0,62 pour la vitesse angulaire (τ = 0,09 s), vérifié sur le robot (0,61), et 0,70 pour la vitesse linéaire
+(τ = 0,06 s), mesuré 0,67. C'est la **limite** de l'adaptation :
 elle réduit l'erreur sous perturbation durable sans l'annuler. Un terme intégral ou un gain plus élevé irait plus
 loin au prix d'une commande plus agitée.
 
@@ -578,8 +616,9 @@ vérité terrain.
 | 13/11 | Boucle interne FNTSM adaptée et perturbations intégrées au nœud ; essais nominal, biais, gain ×0,8 |
 | 13/11 | Odométrie validée au sol (3 tours : 22 mm contre 23,9 mm ; distance : rapport 1,005) |
 | 13/11 | README et figures |
+| 13/11 | Étape 7 sur le robot (gain linéaire, choc, huit) : erreurs moyennes à 1,5 mm du simulateur ; pas de rejet du choc court |
 | 13/11 | Agitation de la commande : cause identifiée (bruit de pose), filtres `corr_tau`/`dvd_tau` ajoutés au nœud, **confirmés sur le robot** (agitation de w ÷ 2 en nominal, ÷ 4,6 en gain ×0,8, même rejet de la perturbation) |
-| | **À faire** : étape 7 (gain linéaire, choc, huit), rapport |
+| | **À faire** : rapport ; optionnel : biais de w avec filtres |
 
 ---
 

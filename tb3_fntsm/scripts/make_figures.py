@@ -36,13 +36,18 @@ plt.rcParams.update({
     "grid.linewidth": 0.6, "axes.axisbelow": True, "legend.frameon": False,
 })
 
-# Valeurs mesurees SUR LE ROBOT (erreur moyenne loggee, mm) et simulateur (5 tirages de bruit).
-REEL = {  # scenario : (sans, avec)
-    "nominal": (5.7, 1.6), "biais w": (6.8, 5.0), "gain w ×0,8": (23.1, 11.5),
+# Valeurs mesurees SUR LE ROBOT (erreur moyenne loggee, mm) et simulateur (5 tirages, bruit de pose 1 mm).
+# (sans boucle interne, avec boucle interne + filtres corr_tau 0.2 / dvd_tau 0.3)
+REEL = {
+    "nominal": (5.7, 1.8), "biais w": (6.8, 5.0), "choc w": (5.9, 2.3),
+    "gain v ×0,8": (14.9, 10.1), "gain w ×0,8": (23.1, 11.4), "huit": (8.1, 2.6),
 }
 SIM = {
-    "nominal": (6.0, 0.8), "biais w": (7.1, 3.9), "gain w ×0,8": (24.5, 11.6),
+    "nominal": (6.1, 1.7), "biais w": (7.2, 4.4), "choc w": (6.4, 2.3),
+    "gain v ×0,8": (14.5, 9.9), "gain w ×0,8": (24.5, 11.8), "huit": (8.5, 2.5),
 }
+XLAB = {"nominal": "nominal", "biais w": "biais w\n+0,06 rad/s *", "choc w": "choc w\n0,3 rad/s, 0,6 s",
+        "gain v ×0,8": "gain linéaire\n×0,8", "gain w ×0,8": "gain angulaire\n×0,8", "huit": "huit\n(nominal)"}
 
 
 def save(fig, out, name):
@@ -273,26 +278,30 @@ def fig_protocole_sol(out):
 # ---------------------------------------------------------------------------------------------------------
 def fig_resultats(out):
     names = list(REEL)
-    fig, ax = plt.subplots(figsize=(9.4, 4.4))
+    fig, ax = plt.subplots(figsize=(12, 4.8))
     w = 0.19
     for i, n in enumerate(names):
         for j, (lab, col) in enumerate((("sans", ORANGE), ("avec", BLUE))):
-            xr, xs_ = i + (j - 0.5) * 2 * w - w * 0.0, i + (j - 0.5) * 2 * w
+            xs_ = i + (j - 0.5) * 2 * w
             ax.bar(xs_ - w / 2 - 0.005, REEL[n][j], w, color=col, edgecolor=SURF, lw=2)
             ax.bar(xs_ + w / 2 + 0.005, SIM[n][j], w, color=SURF, edgecolor=col, lw=1.6, hatch="////")
-            ax.text(xs_ - w / 2 - 0.005, REEL[n][j] + 0.5, f"{REEL[n][j]:.1f}".replace(".", ","), ha="center", fontsize=9, color=INK)
-            ax.text(xs_ + w / 2 + 0.005, SIM[n][j] + 0.5, f"{SIM[n][j]:.1f}".replace(".", ","), ha="center", fontsize=9, color=INK2)
+            ax.text(xs_ - w / 2 - 0.005, REEL[n][j] + 0.5, f"{REEL[n][j]:.1f}".replace(".", ","), ha="center",
+                    fontsize=8.6, color=INK)
+            ax.text(xs_ + w / 2 + 0.005, SIM[n][j] + 0.5, f"{SIM[n][j]:.1f}".replace(".", ","), ha="center",
+                    fontsize=8.6, color=INK2)
     ax.set_xticks(range(len(names)))
-    ax.set_xticklabels(["nominal\n(aucune perturbation)", "biais de +0,06 rad/s\nsur w (10 → 25 s)",
-                        "gain angulaire ×0,8\n(dès 10 s)"])
+    ax.set_xticklabels([XLAB[n] for n in names])
     ax.set_ylabel("erreur de position moyenne loggée (mm)")
     ax.grid(axis="x", visible=False)
     ax.set_ylim(0, 29)
     from matplotlib.patches import Patch
-    ax.legend(handles=[Patch(fc=ORANGE, label="sans boucle interne"), Patch(fc=BLUE, label="avec boucle interne FNTSM"),
+    ax.legend(handles=[Patch(fc=ORANGE, label="sans boucle interne"),
+                       Patch(fc=BLUE, label="avec boucle interne FNTSM + filtres"),
                        Patch(fc=SURF, ec=INK2, hatch="////", label="hachuré = simulation ; plein = robot réel")],
               loc="upper left", fontsize=9)
-    ax.set_title("Boucle interne : erreur moyenne réelle et simulée", loc="left")
+    ax.set_title("Boucle interne : erreur moyenne réelle et simulée dans six situations", loc="left")
+    ax.text(0.0, -0.2, "* biais w : la mesure réelle « avec » a été faite sans les filtres (essai à refaire avec "
+                       "corr_tau 0,2 et dvd_tau 0,3).", transform=ax.transAxes, fontsize=8.5, color=INK2)
     save(fig, out, "fig_resultats_boucle_interne.png")
 
 
