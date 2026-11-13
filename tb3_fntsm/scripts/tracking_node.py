@@ -26,7 +26,7 @@ from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist, TwistStamped
-from tracking_core import Circle, Eight, Tracker
+from tracking_core import Circle, Eight, Tracker, CmdQuantizer
 
 
 def yaw_from_quat(q):
@@ -47,6 +47,7 @@ class TrackingNode(Node):
         P("vmax", 0.22); P("wmax", 2.84)
         P("v_roue_max", 0.20)          # vitesse max par roue (m/s) ; 0.0 = desactive
         P("wheel_sep", 0.160)          # ecartement des roues du Burger (m)
+        P("quant_mode", "none")        # none | round | sd : compense la troncature au centieme du robot
         P("rate", 50.0)
         P("cmd_type", "auto")          # auto | twist | stamped
         P("duration", 60.0)            # duree de suivi apres engagement (s)
@@ -65,6 +66,7 @@ class TrackingNode(Node):
         self.done = False
         self.n_stop = 0                # nombre de zeros publies apres la fin
         self.finished = False          # True -> la boucle principale quitte
+        self.quant = CmdQuantizer(g("quant_mode"))
         self.logf = open(g("log_path"), "w", newline="")
         self.log = csv.writer(self.logf)
         self.log.writerow(["t", "state", "x", "y", "phi", "xr", "yr", "phir",
@@ -92,7 +94,7 @@ class TrackingNode(Node):
                                v_roue_max=g("v_roue_max"), L=g("wheel_sep"))
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
                                f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
-                               f"saturation roues {g('v_roue_max'):.2f} m/s")
+                               f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}")
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
@@ -156,7 +158,8 @@ class TrackingNode(Node):
                 self.finished = True
             return
         v, w, info = self.tracker.step(self.pose, dt)
-        self.send(v, w)
+        vs, ws = self.quant(v, w)          # commande ENVOYEE ; le log garde la commande demandee (v, w)
+        self.send(vs, ws)
         x, y, ph = self.pose
         self.log.writerow([f"{t:.3f}", info["state"], f"{x:.4f}", f"{y:.4f}", f"{ph:.4f}",
                            f"{info.get('xr', float('nan')):.4f}", f"{info.get('yr', float('nan')):.4f}",

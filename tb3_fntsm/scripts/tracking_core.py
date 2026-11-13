@@ -165,3 +165,43 @@ class Tracker:
         info.update(state="TRACK", xr=ref[0], yr=ref[1], phir=ref[2],
                     xe=e[0], ye=e[1], phie=e[2], vd=vd, wd=wd)
         return v, w, info
+
+
+# ----------------------------------------------------------------------------
+class CmdQuantizer:
+    """Compense l'interface de commande du TurtleBot3 reel.
+
+    Constat (essai v=0.129 -> vitesse reelle 0.120 ; w=0.509 -> 0.471 = effet de 0.50) : le robot
+    convertit la commande en ENTIER de centiemes, tronque vers zero (int32(v * 100)). Une commande
+    continue perd donc en moyenne ~0.005 m/s (4 % a 0.12 m/s) et ~0.005 rad/s.
+
+    Modes :
+      'none'  : envoie la commande telle quelle (comportement historique, biaisee)
+      'round' : arrondit au centieme le plus proche (non biaise, erreur +/- 0.005)
+      'sd'    : arrondi avec report de l'erreur d'un pas au suivant (la MOYENNE est exacte ;
+                le robot alterne entre deux centiemes voisins, filtre par sa dynamique)
+    On envoie le MILIEU de la case (k + 0.5)/100 : en virgule flottante 0.29 * 100 = 28.999...
+    serait tronque a 28 par le robot ; (28.5 ou 29.5) / 100 ne risque rien.
+    """
+    def __init__(self, mode="none", step=0.01):
+        if mode not in ("none", "round", "sd"):
+            raise ValueError("quant_mode doit valoir none, round ou sd")
+        self.mode, self.n = mode, round(1.0 / step)
+        self.err = [0.0, 0.0]
+
+    def _one(self, x, i):
+        n = self.n
+        if self.mode == "round":
+            k = int(abs(x) * n + 0.5)
+        else:                                    # 'sd'
+            t = abs(x) + self.err[i]             # on travaille sur le module (le robot tronque vers zero)
+            k = int(t * n + 1e-9)
+            self.err[i] = t - k / n
+        if k == 0:
+            return 0.0
+        return math.copysign((k + 0.5) / n, x)
+
+    def __call__(self, v, w):
+        if self.mode == "none":
+            return v, w
+        return self._one(v, 0), self._one(w, 1)
