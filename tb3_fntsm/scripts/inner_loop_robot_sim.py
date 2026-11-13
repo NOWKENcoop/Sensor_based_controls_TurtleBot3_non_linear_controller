@@ -59,7 +59,8 @@ def simulate(traj_fn, duration, inner, pert_kw, p, seed=1):
     quant = CmdQuantizer("sd")
     pert = Perturbation(**pert_kw)
     loop = InnerLoop(k1v=p.k1v, k2v=p.k2v, k1w=p.k1, k2w=p.k2, ts=TS,
-                     meas_eq=p.meas_eq, cmax_v=p.cmax_v, cmax_w=p.cmax_w) if inner else None
+                     meas_eq=p.meas_eq, cmax_v=p.cmax_v, cmax_w=p.cmax_w,
+                     dvd_tau=getattr(p, "dvd_tau", 0.15), corr_tau=getattr(p, "corr_tau", 0.0)) if inner else None
     mav, maw = MovingAverage3(1.0), MovingAverage3(4.0)
     v_real = w_real = 0.0
     vm = wm = 0.0
@@ -73,7 +74,11 @@ def simulate(traj_fn, duration, inner, pert_kw, p, seed=1):
         pat = PAT[k % 3]
         vm = mav(v_real * (1 + pat + rng.gauss(0, p.noise)) + rng.gauss(0, 0.002))
         wm = maw(w_real * (1 + pat + rng.gauss(0, p.noise)) + rng.gauss(0, 0.004))
-        v_d, w_d, info = tr.step(hist[0], TS)           # le controleur voit une pose vieillie
+        ps = hist[0]
+        if p.pose_noise > 0:                            # bruit de la pose /odom (mm -> m ; cap : meme ordre)
+            sn = p.pose_noise / 1000.0
+            ps = (ps[0] + rng.gauss(0, sn), ps[1] + rng.gauss(0, sn), ps[2] + rng.gauss(0, 2 * sn))
+        v_d, w_d, info = tr.step(ps, TS)                # le controleur voit une pose vieillie (et bruitee)
         trk = info["state"] == "TRACK"
         v_c, w_c = v_d, w_d
         if loop is not None and trk:
@@ -147,6 +152,10 @@ def main():
     ap.add_argument("--cmax-w", type=float, default=0.30)
     ap.add_argument("--noise", type=float, default=0.05, help="bruit relatif supplementaire de la mesure de vitesse")
     ap.add_argument("--meas-eq", action="store_true", help="u_eq utilise la mesure y (article) au lieu de v_d")
+    ap.add_argument("--pose-noise", type=float, default=0.0,
+                    help="ecart-type du bruit de la pose /odom vue par le controleur (mm)")
+    ap.add_argument("--dvd-tau", type=float, default=0.15, help="filtre de la derivee de la consigne (s)")
+    ap.add_argument("--corr-tau", type=float, default=0.0, help="filtre passe-bas sur la correction u_r (s) ; 0 = aucun")
     ap.add_argument("--seeds", type=int, default=1, help="nombre de tirages du bruit de mesure (moyenne)")
     p = ap.parse_args()
     traj = lambda: Circle(0, 0, 0, 0.3, 0.12)

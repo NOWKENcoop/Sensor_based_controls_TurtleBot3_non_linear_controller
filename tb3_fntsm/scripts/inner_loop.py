@@ -45,7 +45,8 @@ class AxisFNTSM:
     """Boucle interne d'un axe (lineaire ou angulaire)."""
 
     def __init__(self, K, tau, k1, k2, rho=0.8, delta=0.01, ts=0.05,
-                 use_meas_in_eq=False, dvd_tau=0.15, corr_max=None):
+                 use_meas_in_eq=False, dvd_tau=0.15, corr_max=None, corr_tau=0.0):
+        self.corr_tau = corr_tau      # constante de temps (s) du filtre passe-bas sur la correction u_r ; 0 = aucun
         self.K, self.tau = K, tau
         self.k1, self.k2, self.rho, self.delta = k1, k2, rho, delta
         self.ts, self.use_meas, self.dvd_tau, self.corr_max = ts, use_meas_in_eq, dvd_tau, corr_max
@@ -54,6 +55,7 @@ class AxisFNTSM:
     def reset(self):
         self.vd_prev = None
         self.dvd = 0.0
+        self.ur_f = 0.0
 
     def step(self, vd, y, dt=None):
         """vd : consigne de la boucle externe ; y : vitesse mesuree (filtree) ; dt : pas reel (s).
@@ -69,6 +71,9 @@ class AxisFNTSM:
         u_r = -(self.tau / self.K) * (self.k1 * e + self.k2 * sigl(e, self.rho, self.delta))
         if self.corr_max is not None:                        # borne la correction (securite)
             u_r = max(-self.corr_max, min(self.corr_max, u_r))
+        if self.corr_tau > 0:                                # lisse la correction : le bruit de la pose, qui entre
+            self.ur_f += ts / (self.corr_tau + ts) * (u_r - self.ur_f)   # par v_d, n'est plus amplifie par (1 + tau k1)
+            u_r = self.ur_f
         return u_eq + u_r, e
 
 
@@ -94,9 +99,9 @@ class InnerLoop:
 
     def __init__(self, Kv=0.997, tau_v=0.06, Kw=0.947, tau_w=0.09,
                  k1v=5.0, k2v=1.0, k1w=5.0, k2w=1.0, rho=0.8, delta=0.01, ts=0.05,
-                 meas_eq=False, cmax_v=0.06, cmax_w=0.30):
-        self.av = AxisFNTSM(Kv, tau_v, k1v, k2v, rho, delta, ts, meas_eq, corr_max=cmax_v)
-        self.aw = AxisFNTSM(Kw, tau_w, k1w, k2w, rho, delta, ts, meas_eq, corr_max=cmax_w)
+                 meas_eq=False, cmax_v=0.06, cmax_w=0.30, dvd_tau=0.15, corr_tau=0.0):
+        self.av = AxisFNTSM(Kv, tau_v, k1v, k2v, rho, delta, ts, meas_eq, dvd_tau, cmax_v, corr_tau)
+        self.aw = AxisFNTSM(Kw, tau_w, k1w, k2w, rho, delta, ts, meas_eq, dvd_tau, cmax_w, corr_tau)
 
     def reset(self):
         self.av.reset()

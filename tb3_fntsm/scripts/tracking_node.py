@@ -59,6 +59,8 @@ class TrackingNode(Node):
         P("inner_loop", "none")        # none | fntsm : boucle interne FNTSM adaptee (inner_loop.py)
         P("k1", 5.0); P("k2", 1.0)     # gains de la boucle interne, axe angulaire
         P("k1v", 5.0); P("k2v", 1.0)   # gains de la boucle interne, axe lineaire
+        P("corr_tau", 0.0)             # s : filtre passe-bas sur la correction (0 = aucun ; essai conseille 0.2)
+        P("dvd_tau", 0.15)             # s : filtre de la derivee de la consigne (essai conseille 0.3)
         # perturbations injectees sur la commande envoyee (fenetre [pert_t0, pert_t1) de temps de suivi)
         P("pert_t0", 10.0); P("pert_t1", 25.0)
         P("pert_w_bias", 0.0); P("pert_v_bias", 0.0)      # rad/s, m/s (limites a +/-0.3 et +/-0.05)
@@ -85,7 +87,8 @@ class TrackingNode(Node):
         self.quant = CmdQuantizer(g("quant_mode"))
         if g("inner_loop") not in ("none", "fntsm"):
             raise ValueError("inner_loop doit valoir none ou fntsm")
-        self.inner = (InnerLoop(k1v=g("k1v"), k2v=g("k2v"), k1w=g("k1"), k2w=g("k2"), ts=1.0 / g("rate"))
+        self.inner = (InnerLoop(k1v=g("k1v"), k2v=g("k2v"), k1w=g("k1"), k2w=g("k2"), ts=1.0 / g("rate"),
+                               dvd_tau=g("dvd_tau"), corr_tau=g("corr_tau"))
                       if g("inner_loop") == "fntsm" else None)
         self.inner_on = False
         self.mav, self.maw = MovingAverage3(1.0), MovingAverage3(4.0)   # filtre la vitesse /odom (pics rejetes)
@@ -129,7 +132,8 @@ class TrackingNode(Node):
                                v_roue_max=g("v_roue_max"), L=g("wheel_sep"))
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
                                f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
-                               f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}, boucle interne {g('inner_loop')}")
+                               f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}, boucle interne {g('inner_loop')}"
+                               + (f" (corr_tau {g('corr_tau')}, dvd_tau {g('dvd_tau')})" if g('inner_loop') == 'fntsm' else ""))
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
