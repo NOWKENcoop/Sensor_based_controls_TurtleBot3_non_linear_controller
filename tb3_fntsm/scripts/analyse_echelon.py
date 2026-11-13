@@ -144,21 +144,41 @@ def main():
         D.append(D[-1] + math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]))
         PH.append(PH[-1] + (P[i] - P[i - 1] + math.pi) % (2 * math.pi) - math.pi)
 
-    lin = analyse_axe(R, D, T, "VITESSE LINEAIRE", "lin", "rest1", "v_cmd", "v_odom",
-                      "m/s", "distance", 1000.0, "mm")
-    rot = analyse_axe(R, PH, T, "VITESSE ANGULAIRE", "rot", "rest2", "w_cmd", "w_odom",
-                      "rad/s", "cap", 1000.0, "mrad")
+    phases = {r["phase"] for r in R}
+    lin = rot = None
+    if "lin" in phases and "rot" in phases:
+        lin = analyse_axe(R, D, T, "VITESSE LINEAIRE (ligne droite)", "lin", "rest1", "v_cmd", "v_odom",
+                          "m/s", "distance", 1000.0, "mm")
+        rot = analyse_axe(R, PH, T, "VITESSE ANGULAIRE (rotation sur place)", "rot", "rest2", "w_cmd", "w_odom",
+                          "rad/s", "cap", 1000.0, "mrad")
 
-    seg = [i for i, r in enumerate(R) if r["phase"] in ("lin", "rest1")]
-    if seg:
+        seg = [i for i, r in enumerate(R) if r["phase"] in ("lin", "rest1")]
         d = math.hypot(X[seg[-1]] - X[seg[0]], Y[seg[-1]] - Y[seg[0]])
         print(f"\ndistance parcourue selon l'odometrie (avance + arret) : {d:.3f} m")
-        print("  -> mesure au metre ruban la vraie distance : vrai / odom = derive de l'odometrie")
-    seg = [i for i, r in enumerate(R) if r["phase"] in ("rot", "rest2")]
-    if seg:
+        d2 = math.hypot(X[-1] - X[seg[0]], Y[-1] - Y[seg[0]])
+        print(f"deplacement odometrie debut -> fin de l'essai complet : {d2:.3f} m "
+              "(a comparer a ta mesure au metre ruban, voir MESURES AU SOL)")
+        seg = [i for i, r in enumerate(R) if r["phase"] in ("rot", "rest2")]
         a = PH[seg[-1]] - PH[seg[0]]
         print(f"rotation selon l'odometrie (rotation + arret) : {math.degrees(a):.1f} deg")
-        print("  -> repere le cap du robot au sol (scotch) pour verifier l'angle reel")
+        c = 2 * 0.5 * math.sin(abs(a) / 2)
+        print("\n===== MESURES AU SOL a faire =====")
+        print(f"  distance : ruban entre le centre de l'axe des roues au depart et a la fin (odometrie : {d2:.3f} m)")
+        print(f"  angle    : deux reperes a 0,50 m du centre, sur l'axe avant du robot au depart et a la fin ;")
+        print(f"             corde attendue si l'odometrie est juste = {c:.3f} m ; angle reel = 2 asin(corde / 1,0)")
+
+    if "combo" in phases:
+        print("\n##### ECHELON COMBINE (conditions du cercle) #####")
+        cl = analyse_axe(R, D, T, "VITESSE LINEAIRE (en courbe)", "combo", "rest3", "v_cmd", "v_odom",
+                         "m/s", "distance", 1000.0, "mm")
+        cw = analyse_axe(R, PH, T, "VITESSE ANGULAIRE (en courbe)", "combo", "rest3", "w_cmd", "w_odom",
+                         "rad/s", "cap", 1000.0, "mrad")
+        if cl and cw:
+            i = next(i for i, r in enumerate(R) if r["phase"] == "combo")
+            vc, wc = float(R[i]["v_cmd"]), float(R[i]["w_cmd"])
+            print(f"\ngain lineaire en courbe = {cl[0]:.3f} (ligne droite : voir ci-dessus / 0.998 mesure)")
+            print(f"gain angulaire en courbe = {cw[0]:.3f}")
+            print(f"rayon commande {vc / wc:.3f} m -> rayon realise {cl[0] * vc / (cw[0] * wc):.3f} m")
 
     if lin and rot:
         print("\n===== RESUME pour la boucle interne =====")

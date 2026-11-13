@@ -10,6 +10,11 @@ Sequence (duree totale = t_pre + 2*t_step + 2*t_rest, ~16 s par defaut) :
     rot   : v = 0, w = w_step       (t_step = 4 s)  -> rotation sur place
     rest2 : 0                       (t_rest = 3 s)
 
+Parametre seq (defaut "lin_rot") :
+    seq:=lin_rot  -> sequence ci-dessus (ligne droite puis rotation sur place)
+    seq:=combo    -> pre (2 s), combo (v_combo, w_combo pendant t_step s), rest3 (t_rest s)
+                     = arc de cercle R = v_combo / w_combo (0.28 m par defaut), ~100 deg en 4 s
+    seq:=all      -> lin_rot puis combo
 Le robot avance d'environ v_step * (t_step + ~0.3) = 0.4 m : prevoir 1 m libre devant lui.
 La rotation se fait sur place (w_step * t_step = 2 rad, environ 115 deg).
 
@@ -37,11 +42,14 @@ def yaw_from_quat(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
-def schedule(t, v_step, w_step, t_pre, t_step, t_rest):
+def schedule(t, v_step, w_step, t_pre, t_step, t_rest, seq="lin_rot", v_c=0.12, w_c=0.43):
     """(phase, v, w) a l'instant t depuis le depart ; None quand la sequence est finie."""
-    segs = [("pre", 0.0, 0.0, t_pre), ("lin", v_step, 0.0, t_step),
-            ("rest1", 0.0, 0.0, t_rest), ("rot", 0.0, w_step, t_step),
-            ("rest2", 0.0, 0.0, t_rest)]
+    segs = [("pre", 0.0, 0.0, t_pre)]
+    if seq in ("lin_rot", "all"):
+        segs += [("lin", v_step, 0.0, t_step), ("rest1", 0.0, 0.0, t_rest),
+                 ("rot", 0.0, w_step, t_step), ("rest2", 0.0, 0.0, t_rest)]
+    if seq in ("combo", "all"):
+        segs += [("combo", v_c, w_c, t_step), ("rest3", 0.0, 0.0, t_rest)]
     acc = 0.0
     for name, v, w, d in segs:
         if t < acc + d:
@@ -56,6 +64,8 @@ class EchelonNode(Node):
         P = self.declare_parameter
         P("v_step", 0.10); P("w_step", 0.5)
         P("t_pre", 2.0); P("t_step", 4.0); P("t_rest", 3.0)
+        P("seq", "lin_rot")                          # lin_rot | combo | all
+        P("v_combo", 0.12); P("w_combo", 0.43)
         P("rate", 50.0)
         P("cmd_type", "twist")                       # twist | stamped
         P("log_path", "echelon.csv")
@@ -63,7 +73,12 @@ class EchelonNode(Node):
         self.g = g
         self.v_step = max(-V_LIM, min(V_LIM, float(g("v_step"))))
         self.w_step = max(-W_LIM, min(W_LIM, float(g("w_step"))))
-        if self.v_step != g("v_step") or self.w_step != g("w_step"):
+        self.v_c = max(-V_LIM, min(V_LIM, float(g("v_combo"))))
+        self.w_c = max(-W_LIM, min(W_LIM, float(g("w_combo"))))
+        if g("seq") not in ("lin_rot", "combo", "all"):
+            raise ValueError("seq doit valoir lin_rot, combo ou all")
+        if self.v_step != g("v_step") or self.w_step != g("w_step") or \
+                self.v_c != g("v_combo") or self.w_c != g("w_combo"):
             self.get_logger().warn(f"amplitudes limitees a v={self.v_step}, w={self.w_step}")
         self.stamped = (g("cmd_type") == "stamped")
         self.pub = self.create_publisher(TwistStamped if self.stamped else Twist, "/cmd_vel", 10)
@@ -83,8 +98,8 @@ class EchelonNode(Node):
                            "x", "y", "phi", "v_odom", "w_odom"])
         self.timer = self.create_timer(1.0 / g("rate"), self.on_timer)
         self.get_logger().info(
-            f"essai d'echelon pret : v={self.v_step} m/s ({g('t_step')} s), "
-            f"w={self.w_step} rad/s ({g('t_step')} s). Attend /odom et /cmd_vel.")
+            f"essai d'echelon pret (seq={g('seq')}) : v={self.v_step} m/s, w={self.w_step} rad/s, "
+            f"combo v={self.v_c} + w={self.w_c} ({g('t_step')} s). Attend /odom et /cmd_vel.")
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -129,7 +144,8 @@ class EchelonNode(Node):
             self.t0 = self.now()
             self.get_logger().info("debut de la sequence")
         t = self.now() - self.t0
-        s = schedule(t, self.v_step, self.w_step, self.g("t_pre"), self.g("t_step"), self.g("t_rest"))
+        s = schedule(t, self.v_step, self.w_step, self.g("t_pre"), self.g("t_step"),
+                     self.g("t_rest"), self.g("seq"), self.v_c, self.w_c)
         if s is None:
             self.done = True
             self.logf.flush()

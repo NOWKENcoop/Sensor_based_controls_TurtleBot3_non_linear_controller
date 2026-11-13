@@ -6,7 +6,14 @@ Lit /odom, publie /cmd_vel. Le type du message depend de l'installation :
   - Humble + Gazebo Classic : geometry_msgs/Twist
   - Jazzy  + Gazebo Harmonic : geometry_msgs/TwistStamped
 Par defaut (cmd_type:=auto) le noeud lit le type attendu par l'abonne de /cmd_vel.
-La boucle interne robuste n'est PAS encore dans ce noeud : v_cmd = vd.
+
+Chaine de commande (identique a inner_loop_robot_sim.py) :
+    Tracker.step (Kanayama) -> [inner_loop:=fntsm] boucle interne FNTSM adaptee (inner_loop.py)
+    -> [pert_*] perturbation injectee -> saturation roues -> [quant_mode] quantification -> /cmd_vel
+Par defaut (inner_loop:=none, quant_mode:=none, pas de perturbation) : v_cmd = vd, comportement historique,
+en-tete du log inchange. Les colonnes vd, wd, v_meas, w_meas, v_sent, w_sent sont ajoutees au log
+des qu'une boucle interne, une perturbation ou log_extra:=true est active.
+ATTENTION : rclpy refuse un entier pour un parametre decimal -> ecrire rate:=20.0, pert_t0:=10.0, etc.
 
 Arret : a la fin de 'duration' s de suivi, ou sur Ctrl+C, le noeud publie une
 vitesse nulle plusieurs fois PUIS se ferme. (Avant : le gestionnaire Ctrl+C de
@@ -26,7 +33,8 @@ from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist, TwistStamped
-from tracking_core import Circle, Eight, Tracker, CmdQuantizer
+from tracking_core import Circle, Eight, Tracker, CmdQuantizer, Perturbation
+from inner_loop import InnerLoop, MovingAverage3
 
 
 def yaw_from_quat(q):
@@ -48,6 +56,14 @@ class TrackingNode(Node):
         P("v_roue_max", 0.20)          # vitesse max par roue (m/s) ; 0.0 = desactive
         P("wheel_sep", 0.160)          # ecartement des roues du Burger (m)
         P("quant_mode", "none")        # none | round | sd : compense la troncature au centieme du robot
+        P("inner_loop", "none")        # none | fntsm : boucle interne FNTSM adaptee (inner_loop.py)
+        P("k1", 5.0); P("k2", 1.0)     # gains de la boucle interne, axe angulaire
+        P("k1v", 5.0); P("k2v", 1.0)   # gains de la boucle interne, axe lineaire
+        # perturbations injectees sur la commande envoyee (fenetre [pert_t0, pert_t1) de temps de suivi)
+        P("pert_t0", 10.0); P("pert_t1", 25.0)
+        P("pert_w_bias", 0.0); P("pert_v_bias", 0.0)      # rad/s, m/s (limites a +/-0.3 et +/-0.05)
+        P("pert_w_gain", 1.0); P("pert_v_gain", 1.0)      # facteurs (limites a 0.5 ... 1.5)
+        P("log_extra", False)          # ajoute vd, wd, v_meas, w_meas, v_sent, w_sent au log
         P("rate", 50.0)
         P("cmd_type", "auto")          # auto | twist | stamped
         P("duration", 60.0)            # duree de suivi apres engagement (s)
@@ -67,16 +83,35 @@ class TrackingNode(Node):
         self.n_stop = 0                # nombre de zeros publies apres la fin
         self.finished = False          # True -> la boucle principale quitte
         self.quant = CmdQuantizer(g("quant_mode"))
+        if g("inner_loop") not in ("none", "fntsm"):
+            raise ValueError("inner_loop doit valoir none ou fntsm")
+        self.inner = (InnerLoop(k1v=g("k1v"), k2v=g("k2v"), k1w=g("k1"), k2w=g("k2"), ts=1.0 / g("rate"))
+                      if g("inner_loop") == "fntsm" else None)
+        self.inner_on = False
+        self.mav, self.maw = MovingAverage3(1.0), MovingAverage3(4.0)   # filtre la vitesse /odom (pics rejetes)
+        self.vm = self.wm = 0.0
+        clamp = lambda x, lo, hi: max(lo, min(hi, x))
+        pw, pv = clamp(g("pert_w_bias"), -0.3, 0.3), clamp(g("pert_v_bias"), -0.05, 0.05)
+        gw, gv = clamp(g("pert_w_gain"), 0.5, 1.5), clamp(g("pert_v_gain"), 0.5, 1.5)
+        self.pert = Perturbation(g("pert_t0"), g("pert_t1"), pv, pw, gv, gw)
+        if self.pert.active:
+            self.get_logger().warn(f"PERTURBATION ACTIVE sur [{g('pert_t0')}, {g('pert_t1')}) s de suivi : "
+                                   f"v_bias={pv} w_bias={pw} v_gain={gv} w_gain={gw}")
+        self.extra = self.inner is not None or self.pert.active or bool(g("log_extra"))
         self.logf = open(g("log_path"), "w", newline="")
         self.log = csv.writer(self.logf)
-        self.log.writerow(["t", "state", "x", "y", "phi", "xr", "yr", "phir",
-                           "xe", "ye", "phie", "v_cmd", "w_cmd"])
+        head = ["t", "state", "x", "y", "phi", "xr", "yr", "phir", "xe", "ye", "phie", "v_cmd", "w_cmd"]
+        if self.extra:
+            head += ["vd", "wd", "v_meas", "w_meas", "v_sent", "w_sent"]
+        self.log.writerow(head)
         self.timer = self.create_timer(1.0 / g("rate"), self.on_timer)
         self.get_logger().info("tracking_node pret : attend /odom")
 
     def on_odom(self, m):
         p = m.pose.pose
         self.pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation))
+        tw = m.twist.twist
+        self.vm, self.wm = self.mav(tw.linear.x), self.maw(tw.angular.z)
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -94,7 +129,7 @@ class TrackingNode(Node):
                                v_roue_max=g("v_roue_max"), L=g("wheel_sep"))
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
                                f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
-                               f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}")
+                               f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}, boucle interne {g('inner_loop')}")
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
@@ -158,14 +193,27 @@ class TrackingNode(Node):
                 self.finished = True
             return
         v, w, info = self.tracker.step(self.pose, dt)
-        vs, ws = self.quant(v, w)          # commande ENVOYEE ; le log garde la commande demandee (v, w)
+        vd, wd = v, w                       # consignes de la boucle externe (Kanayama)
+        trk = info["state"] == "TRACK"
+        if self.inner is not None and trk:
+            if not self.inner_on:
+                self.inner.reset()
+                self.inner_on = True
+            v, w = self.tracker._sat(*self.inner.step(vd, wd, self.vm, self.wm, dt))
+        elif not trk:
+            self.inner_on = False
+        vs, ws = self.pert(v, w, self.tracker.s) if trk else (v, w)     # perturbation (si active)
+        vs, ws = self.tracker._sat(vs, ws)
+        vs, ws = self.quant(vs, ws)         # commande ENVOYEE ; le log garde la commande demandee (v, w)
         self.send(vs, ws)
         x, y, ph = self.pose
         self.log.writerow([f"{t:.3f}", info["state"], f"{x:.4f}", f"{y:.4f}", f"{ph:.4f}",
                            f"{info.get('xr', float('nan')):.4f}", f"{info.get('yr', float('nan')):.4f}",
                            f"{info.get('phir', float('nan')):.4f}",
                            f"{info.get('xe', float('nan')):.4f}", f"{info.get('ye', float('nan')):.4f}",
-                           f"{info.get('phie', float('nan')):.4f}", f"{v:.4f}", f"{w:.4f}"])
+                           f"{info.get('phie', float('nan')):.4f}", f"{v:.4f}", f"{w:.4f}"]
+                          + ([f"{vd:.4f}", f"{wd:.4f}", f"{self.vm:.4f}", f"{self.wm:.4f}",
+                              f"{vs:.4f}", f"{ws:.4f}"] if self.extra else []))
         tr = self.tracker
         if tr.t_engage is not None and tr.state == "TRACK" and tr.s >= self.g("duration"):
             self.done = True
