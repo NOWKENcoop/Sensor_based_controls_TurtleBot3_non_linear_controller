@@ -1,0 +1,6 @@
+[WARN] [1795103396.384207200] [tracking_node]: PERTURBATION ACTIVE sur [10.0, 1000.0) s de suivi : v_bias=0.0 w_bias=0.0 v_gain=0.8 w_gain=1.0
+[INFO] [1795103396.384617143] [tracking_node]: tracking_node pret : attend /odom
+[INFO] [1795103396.436071470] [tracking_node]: publication sur /cmd_vel en Twist
+[INFO] [1795103396.436642377] [tracking_node]: trajectoire circle ancree en (0.30, 0.10, 38 deg), mode hybrid, saturation roues 0.20 m/s, quant_mode sd, boucle interne none
+[INFO] [1795103443.586992813] [tracking_node]: duree atteinte : robot arrete, log ecrit dans campagne/gain_v__sans__02.csv
+[INFO] [1795103445.092879788] [tracking_node]: noeud termine, vitesse nulle envoyee

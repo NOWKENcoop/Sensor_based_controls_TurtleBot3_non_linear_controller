@@ -1,0 +1,146 @@
+60 essais lus dans campagne ; repetitions par (cas, config) : biais_w/fntsm=5, biais_w/fntsm_dob=5, biais_w/sans=5, gain_v/fntsm=5, gain_v/fntsm_dob=5, gain_v/sans=5, gain_w/fntsm=5, gain_w/fntsm_dob=5, gain_w/sans=5, nominal/fntsm=5, nominal/fntsm_dob=5, nominal/sans=5
+  nominal : aucune perturbation (le transitoire d'engagement de 2 s est exclu)
+  biais_w : biais +0,06 rad/s sur w de 10 a 25 s
+  gain_w  : gain angulaire x0,8 a partir de 10 s
+  gain_v  : gain lineaire x0,8 a partir de 10 s
+
+ERREUR DE POSITION LOGGEE (mm) - pose /odom vieillie, sous-estime l'erreur reelle
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+nominal   sans        5       6,9        1,6        1,9      4,4      8,0      7,9
+nominal   fntsm       5       2,0        0,7        0,9      1,4      2,9      1,6
+nominal   fntsm_dob   5       1,8        1,0        1,3      1,3      3,7      1,4
+biais_w   sans        5       8,2        1,2        1,5      6,3      9,6      8,5
+biais_w   fntsm       5       8,1        0,7        0,9      7,3      9,1      8,0
+biais_w   fntsm_dob   5       2,0        0,6        0,7      1,5      2,7      1,8
+gain_w    sans        5      29,6        1,8        2,2     27,1     31,1     30,8
+gain_w    fntsm       5      14,8        0,7        0,9     13,6     15,4     15,2
+gain_w    fntsm_dob   5       1,9        0,7        0,9      1,5      3,2      1,5
+gain_v    sans        5      17,5        0,3        0,4     17,2     17,9     17,4
+gain_v    fntsm       5      13,0        0,2        0,2     12,8     13,3     13,0
+gain_v    fntsm_dob   5       2,0        0,9        1,1      1,4      3,6      1,7
+
+ERREUR DE POSITION CORRIGEE de l'age (age suppose 40 ms), mm
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+nominal   sans        5       7,3        1,1        1,4      5,7      8,1      8,0
+nominal   fntsm       5       4,9        0,4        0,4      4,5      5,5      4,8
+nominal   fntsm_dob   5       4,9        0,2        0,2      4,8      5,2      4,8
+biais_w   sans        5       9,8        1,2        1,5      8,1     11,3     10,2
+biais_w   fntsm       5      10,1        0,6        0,8      9,4     10,9     10,0
+biais_w   fntsm_dob   5       4,8        0,5        0,6      4,1      5,3      4,9
+gain_w    sans        5      28,8        1,7        2,2     26,4     30,3     29,9
+gain_w    fntsm       5      14,5        0,7        0,8     13,4     15,0     14,8
+gain_w    fntsm_dob   5       5,0        0,2        0,3      4,8      5,4      4,9
+gain_v    sans        5      13,1        0,2        0,2     12,9     13,3     13,1
+gain_v    fntsm       5       9,6        0,3        0,4      9,2     10,0      9,5
+gain_v    fntsm_dob   5       4,9        0,2        0,3      4,7      5,3      4,8
+
+DEVIATION DE VITESSE due a la perturbation (rad/s pour w, m/s pour v) - independante de l'age
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+biais_w   sans        5    +0,060      0,004      0,005   +0,055   +0,066   +0,060
+biais_w   fntsm       5    +0,036      0,001      0,001   +0,034   +0,038   +0,036
+biais_w   fntsm_dob   5    +0,001      0,002      0,002   -0,000   +0,004   +0,001
+gain_w    sans        5    -0,107      0,002      0,002   -0,108   -0,105   -0,108
+gain_w    fntsm       5    -0,063      0,002      0,002   -0,065   -0,061   -0,064
+gain_w    fntsm_dob   5    -0,001      0,001      0,002   -0,002   +0,002   -0,001
+gain_v    sans        5    -0,029      0,000      0,000   -0,030   -0,029   -0,029
+gain_v    fntsm       5    -0,020      0,000      0,000   -0,021   -0,020   -0,021
+gain_v    fntsm_dob   5    -0,001      0,000      0,000   -0,001   -0,000   -0,001
+
+AGITATION de la commande w (rad/s par pas)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+nominal   sans        5    0,0054     0,0022     0,0027   0,0029   0,0087   0,0051
+nominal   fntsm       5    0,0080     0,0038     0,0047   0,0058   0,0146   0,0060
+nominal   fntsm_dob   5    0,0102     0,0038     0,0048   0,0079   0,0171   0,0087
+biais_w   sans        5    0,0044     0,0034     0,0042   0,0028   0,0105   0,0029
+biais_w   fntsm       5    0,0088     0,0045     0,0055   0,0055   0,0157   0,0059
+biais_w   fntsm_dob   5    0,0099     0,0018     0,0022   0,0082   0,0126   0,0099
+gain_w    sans        5    0,0045     0,0035     0,0043   0,0029   0,0107   0,0030
+gain_w    fntsm       5    0,0072     0,0037     0,0045   0,0053   0,0137   0,0056
+gain_w    fntsm_dob   5    0,0098     0,0026     0,0032   0,0083   0,0144   0,0086
+gain_v    sans        5    0,0047     0,0036     0,0045   0,0029   0,0112   0,0031
+gain_v    fntsm       5    0,0070     0,0023     0,0028   0,0057   0,0110   0,0059
+gain_v    fntsm_dob   5    0,0105     0,0030     0,0038   0,0087   0,0159   0,0094
+
+PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre ; vrai biais = +0,06 rad/s)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+biais_w   fntsm_dob   5    +0,054      0,004      0,004   +0,050   +0,057   +0,055
+gain_w    fntsm_dob   5    -0,110      0,009      0,011   -0,123   -0,098   -0,109
+gain_v    fntsm_dob   5    -0,030      0,000      0,000   -0,030   -0,029   -0,030
+
+ECART DE FERMETURE ODOMETRIQUE (mm, 3 tours : depart -> arret)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+nominal   sans        5      25,0        2,6        3,3     22,8     28,7     23,4
+nominal   fntsm       5      25,5        1,8        2,3     23,1     28,0     25,9
+nominal   fntsm_dob   5      25,0        1,2        1,5     23,0     25,9     25,2
+biais_w   sans        5      25,9        2,3        2,8     22,8     28,4     25,9
+biais_w   fntsm       5      26,8        1,3        1,6     25,3     28,6     26,4
+biais_w   fntsm_dob   5      25,5        2,4        3,0     22,4     28,4     25,6
+gain_w    sans        5      35,3        1,8        2,2     32,6     36,9     35,4
+gain_w    fntsm       5      27,9        2,1        2,6     25,3     30,2     27,7
+gain_w    fntsm_dob   5      26,0        0,8        0,9     25,1     26,7     26,1
+gain_v    sans        5      11,7        1,1        1,4     10,4     13,5     11,6
+gain_v    fntsm       5      17,1        1,3        1,7     15,8     19,1     16,6
+gain_v    fntsm_dob   5      26,6        2,6        3,2     24,3     30,6     25,8
+
+COMPARAISONS PAR PAIRES - erreur loggee (mm)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+nominal   fntsm - sans                5      -4,9        2,3     -72 %    5/5     oui
+nominal   fntsm_dob - sans            5      -5,1        1,9     -73 %    5/5     oui
+nominal   fntsm_dob - fntsm           5      -0,1        1,7      -6 %    3/5     non
+biais_w   fntsm - sans                5      -0,0        2,4      -0 %    3/5     non
+biais_w   fntsm_dob - sans            5      -6,1        1,7     -75 %    5/5     oui
+biais_w   fntsm_dob - fntsm           5      -6,1        1,1     -75 %    5/5     oui
+gain_w    fntsm - sans                5     -14,8        1,5     -50 %    5/5     oui
+gain_w    fntsm_dob - sans            5     -27,8        2,7     -94 %    5/5     oui
+gain_w    fntsm_dob - fntsm           5     -12,9        1,3     -87 %    5/5     oui
+gain_v    fntsm - sans                5      -4,5        0,6     -26 %    5/5     oui
+gain_v    fntsm_dob - sans            5     -15,5        0,8     -88 %    5/5     oui
+gain_v    fntsm_dob - fntsm           5     -11,0        1,3     -84 %    5/5     oui
+
+COMPARAISONS PAR PAIRES - erreur corrigee de l'age (mm)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+nominal   fntsm - sans                5      -2,3        1,6     -32 %    5/5     oui
+nominal   fntsm_dob - sans            5      -2,4        1,2     -33 %    5/5     oui
+nominal   fntsm_dob - fntsm           5      -0,0        0,6      -1 %    2/5     non
+biais_w   fntsm - sans                5      +0,3        2,2       3 %    3/5     non
+biais_w   fntsm_dob - sans            5      -5,1        1,7     -51 %    5/5     oui
+biais_w   fntsm_dob - fntsm           5      -5,3        0,8     -53 %    5/5     oui
+gain_w    fntsm - sans                5     -14,3        1,4     -50 %    5/5     oui
+gain_w    fntsm_dob - sans            5     -23,9        2,3     -83 %    5/5     oui
+gain_w    fntsm_dob - fntsm           5      -9,5        0,9     -66 %    5/5     oui
+gain_v    fntsm - sans                5      -3,6        0,6     -27 %    5/5     oui
+gain_v    fntsm_dob - sans            5      -8,2        0,3     -63 %    5/5     oui
+gain_v    fntsm_dob - fntsm           5      -4,7        0,6     -49 %    5/5     oui
+
+COMPARAISONS PAR PAIRES - amplitude de la deviation de vitesse (|effet|, plus petit = meilleur)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+biais_w   fntsm - sans                5    -0,024      0,005     -40 %    5/5     oui
+biais_w   fntsm_dob - sans            5    -0,058      0,004     -97 %    5/5     oui
+biais_w   fntsm_dob - fntsm           5    -0,034      0,001     -95 %    5/5     oui
+gain_w    fntsm - sans                5    -0,044      0,004     -41 %    5/5     oui
+gain_w    fntsm_dob - sans            5    -0,106      0,002     -99 %    5/5     oui
+gain_w    fntsm_dob - fntsm           5    -0,062      0,003     -98 %    5/5     oui
+gain_v    fntsm - sans                5    -0,009      0,000     -31 %    5/5     oui
+gain_v    fntsm_dob - sans            5    -0,029      0,000     -98 %    5/5     oui
+gain_v    fntsm_dob - fntsm           5    -0,020      0,000     -97 %    5/5     oui
+
+SENSIBILITE DE L'ERREUR CORRIGEE A L'AGE SUPPOSE DE LA POSE /odom (mm, moyenne des essais)
+cas       config       age 0 ms  age 40 ms  age 80 ms
+nominal   sans              6,9        7,3       10,2
+nominal   fntsm             2,0        4,9        9,5
+nominal   fntsm_dob         1,8        4,9        9,4
+biais_w   sans              8,2        9,8       13,1
+biais_w   fntsm             8,1       10,1       13,4
+biais_w   fntsm_dob         2,0        4,8        9,3
+gain_w    sans             29,6       28,8       29,0
+gain_w    fntsm            14,8       14,5       15,8
+gain_w    fntsm_dob         1,9        5,0        9,4
+gain_v    sans             17,5       13,1        9,1
+gain_v    fntsm            13,0        9,6        7,6
+gain_v    fntsm_dob         2,0        4,9        9,2
+(age 0 = erreur loggee ; l'age reel n'est pas mesure : si l'ordre des configurations change avec l'age,
+ la conclusion sur l'erreur de position est fragile et seule la deviation de vitesse est probante)
+
+fichier : campagne/resume_essais.csv
+figure : ../../docs/figures/fig_campagne_erreur.png
+figure : ../../docs/figures/fig_campagne_effet.png

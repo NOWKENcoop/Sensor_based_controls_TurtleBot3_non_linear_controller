@@ -174,11 +174,23 @@ sont immédiates.
 | 6 | Réduire l'agitation de la commande | ✅ |
 | 7 | Autres perturbations (choc, gain linéaire) et huit avec boucle interne | ✅ |
 | 8 | Observateur de perturbation (extension du projet) : conception et simulation | ✅ |
-| 9 | **Campagne d'essais répétés** sur le robot (statistiques, ablation) | ⬜ |
+| 9 | **Campagne d'essais répétés** sur le robot : phase 1 faite (60 essais) ; ablation et choc court à faire | 🔄 |
 | 10 | **Perturbations physiques** et mesure au sol | ⬜ |
 | 11 | Simulations de référence | ✅ |
 | 12 | Sauvegarde git | à chaque étape |
 | 13 | Rédaction du rapport | ⬜ |
+
+### Programme des essais restants
+
+| Phase | Quoi | Commande | Essais | Durée |
+|---|---|---|---|---|
+| 1 | ✅ **Faite** (13, 17 et 19/11) : campagne essentielle (4 cas × 3 configurations × 5 blocs) | `bash run_campagne.sh 5 campagne` | 60 | ≈ 1 h 10 |
+| 2a | Ablation : que vaut chaque brique ? (3 cas × 5 configurations × 3 blocs) | `CASES="nominal biais_w gain_w" CONFIGS="sans ff fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_ablation` | 45 | ≈ 50 min |
+| 2b | Choc court (1 cas × 4 configurations × 3 blocs) | `CASES="choc_w" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_choc` | 12 | ≈ 15 min |
+| 3 | Perturbations physiques : essai à blanc, charge ≈ 0,7 kg (le rapport de masse de l'article), charge 1,5 kg, tapis, seuil, soufflerie (voir étape 10) | `SOL=1 CASES="…" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_…` | 1 + 5 × 9 | ≈ 1 h 20 |
+
+Les essais isolés « biais de w avec filtres » et « répétition du gain angulaire » ne sont plus nécessaires : la
+phase 1 les couvre avec répétitions.
 
 ### Étape 0 : préparer la machine et lancer le robot  ✅
 
@@ -473,7 +485,7 @@ pas actif.
 perturbation estimée. **Si l'essai est instable ou plus agité** : `Ctrl+C`, noter le comportement, ne pas lancer
 la campagne avec cette variante.
 
-### Étape 9 : campagne d'essais répétés  ⬜
+### Étape 9 : campagne d'essais répétés  🔄 (phase 1 faite)
 
 **But.** Les résultats des étapes 5 à 7 sont **un essai par cas**. Pour des conclusions solides il faut :
 des **répétitions** (moyenne, écart-type, intervalle de confiance), un **ordre aléatoire** (la batterie, le sol et la
@@ -494,17 +506,17 @@ Un **bloc** = un essai de chaque (cas, configuration) dans un ordre mélangé ; 
 ```bash
 cd ~/projet_fntsm/src/tb3_fntsm/scripts
 source ~/projet_fntsm/env.sh
-chmod +x run_campagne.sh
-DRY=1 ./run_campagne.sh 1                 # 1. vérifier les commandes, sans robot
-./run_campagne.sh 5 campagne              # 2. campagne : 60 essais (pause entre blocs ; Ctrl+C = arrêt sûr)
+chmod +x run_campagne.sh   # facultatif : si "Permission denied", lancer avec  bash run_campagne.sh
+DRY=1 bash run_campagne.sh 1                 # 1. vérifier les commandes, sans robot
+bash run_campagne.sh 5 campagne              # 2. campagne : 60 essais (pause entre blocs ; Ctrl+C = arrêt sûr)
 python3 analyse_campagne.py campagne --fig ../../docs/figures/fig_campagne     # 3. statistiques et figures
 ```
 - **Reprise** : relancer la même commande ; les essais déjà faits ne sont pas refaits.
-- **Plus court** : `./run_campagne.sh 3` (36 essais, ~40 min). Avec 3 répétitions l'intervalle de confiance est large
+- **Plus court** : `bash run_campagne.sh 3` (36 essais, ~40 min). Avec 3 répétitions l'intervalle de confiance est large
   (Student, 2 degrés de liberté : ± 4,3 écarts-types/√3).
 - **Complète, avec ablation** (125 essais, ~2 h 10, à répartir sur plusieurs séances) :
-  `CASES="nominal biais_w gain_w gain_v choc_w" CONFIGS="sans ff fntsm dob fntsm_dob" ./run_campagne.sh 5 campagne_complete`
-- **Ne pas toucher** au robot ni au sol entre les essais ; garder la zone libre (0,6 m + 0,5 m de marge) ; batterie
+  `CASES="nominal biais_w gain_w gain_v choc_w" CONFIGS="sans ff fntsm dob fntsm_dob" bash run_campagne.sh 5 campagne_complete`
+- **Ne pas toucher** au robot ni au sol pendant un essai (du départ à l'arrêt du robot) : le 13/11, deux essais ont été perdus parce que le robot avait été soulevé ; garder la zone libre (0,6 m + 0,5 m de marge) ; batterie
   > 11 V (la remplacer entre deux blocs si besoin, et le noter).
 
 **Lecture de l'analyse** (`analyse_campagne.py`) : par (cas, configuration), la moyenne, l'écart-type et l'IC95 ; par
@@ -516,6 +528,13 @@ est meilleure ; la sensibilité de l'erreur corrigée à l'âge supposé de la p
   fortement : le tableau de sensibilité dit si la conclusion tient pour un âge de 0 à 80 ms.
 - « IC exclut 0 » signifie que l'effet se distingue du hasard à 95 % ; ce n'est pas une preuve de causalité
   (un robot, un sol, une session).
+- Les tableaux donnent aussi la **médiane**. L'analyse **signale** en tête les essais suspects (`/odom` figé, ou erreur
+  > 2,5 × la médiane de ses répétitions) sans jamais les exclure d'office. `--exclure cas:config:bloc,…` les retire des
+  tableaux et affiche l'effet de l'exclusion (avec / sans) ; la cause doit alors figurer dans le rapport.
+  `resume_essais.csv` contient tous les essais (colonnes `gel` et `exclu`).
+- **Chien de garde** : si `/odom` ne change plus pendant 1 s en phase TRACK, le nœud arrête le robot et sort avec le
+  code 3 ; `run_campagne.sh` range alors le log dans `<dossier>/incidents/` et s'arrête (code 3). Deux échecs de suite :
+  arrêt aussi (code 4). Reprise : relancer la même commande.
 
 **Attendu** (simulation ; l'incertitude réelle sera **bien plus large** : la simulation n'a que le bruit de
 mesure, sans dérive de batterie ni de sol). Déviation de vitesse, voir le tableau de l'étape 8 ; erreur corrigée
@@ -543,18 +562,57 @@ plutôt que le supposer**.
 
 | Cas | Mise en place | Ce qu'elle change |
 |---|---|---|
-| `charge` | 0,5 puis 1 kg (masses fixées au ruban adhésif, **centrées et au plus bas**, rien qui dépasse) | charge des moteurs, inertie |
+| `charge` | ≈ 0,7 kg puis 1,5 kg (masses fixées au ruban adhésif, **centrées et au plus bas**, rien qui dépasse) | charge des moteurs, inertie |
 | `tapis` | bande de tapis ou de tapis de yoga d'environ 0,5 × 0,3 m posée en travers du cercle, **bords scotchés et biseautés** pour éviter l'accrochage d'une roue | frottement variable, risque de glissement, une fois par tour |
 | `seuil` | passe-câble ou règle plate de 3 à 5 mm, scotché en travers du cercle | choc physique, une fois par tour |
+| `poussee` | poussée **manuelle** au même repère à chaque tour (voir ci-dessous) | force latérale brève, **non mesurée** : résultat indicatif |
+| `souffle` | soufflerie (grande soufflante) fixe sur le côté du cercle, puissance réglée une fois, jet traversé une fois par tour | **force** sur le châssis ; voir ci-dessous : l'odométrie la voit mal |
 
 Ne pas utiliser de pente : risque de chute du robot, câbles et sol à surveiller. Rester près du robot, main
 disponible pour le `Ctrl+C`.
 
+**Placement** (repère : x vers l'avant du robot, y vers sa gauche, origine au point de départ ; le centre du cercle
+est en (0 ; 0,30) m, le quart de tour en (0,30 ; 0,30)) :
+- `tapis` : bande de 0,5 m (selon y) × 0,3 m (selon x), **centrée en (0,30 ; 0,30)**, qu'on traverse environ 5 s à
+  chaque tour ; bords scotchés à plat.
+- `seuil` : réglette ou passe-câble de 3 à 5 mm, 0,25 m de long selon x, **centrée en (0,30 ; 0,30)**, perpendiculaire à la
+  trajectoire.
+- `charge` : masses au centre du robot, au plus bas, fixées. **0,7 kg reproduit le rapport de masse de l'article**
+  (charge de 3 kg sur une plateforme que l'on peut estimer à 4,5 kg, soit m̂ = 1,67 : +67 %) pour un Burger d'environ
+  1 kg (fiche constructeur, à peser si possible). Une bouteille d'eau de 75 cl pleine ≈ 0,8 kg ; 1,5 kg pour un essai plus sévère.
+
+**Cas `poussee` (si la soufflerie n'est pas possible).** Une poussée à la main n'est ni mesurée ni identique d'un
+essai à l'autre : elle ne permet **pas** de statistique rigoureuse, seulement une **démonstration qualitative** de
+robustesse face à une perturbation physique réelle. Pour la rendre aussi reproductible que possible :
+- pousser **latéralement**, au **même repère** (point (0,30 ; 0,30)), à **chaque tour**, avec le même geste (≈ 1 s, force
+  modérée) et le même objet (le plat d'une règle) ; une seule personne pousse, toujours la même ;
+- **mains loin des roues et du télémètre** ; le robot va à 0,12 m/s ;
+- mesurer l'écart au sol (`SOL=1`) et, si possible, filmer du dessus ; noter « faible / moyenne / forte » pour chaque
+  poussée ;
+- 3 répétitions × `sans`, `fntsm`, `fntsm_dob` : `SOL=1 CASES="poussee" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_poussee` ;
+- **à écrire comme tel dans le rapport** : démonstration, pas mesure. Une version reproductible serait un poids tracté
+  par un fil passant sur une poulie (force constante connue), à envisager si le temps le permet.
+
+**Cas `souffle` (soufflerie) : à traiter à part.** Un jet d'air est une **force** sur le châssis, pas un gain ou
+un biais d'actionneur. Les roues résistent à la force latérale par adhérence : les encodeurs voient peu de chose, alors
+que la trajectoire réelle dévie (glissement). Notre commande (et l'observateur) ne s'appuient que sur les roues :
+**ils ne peuvent pas compenser ce que les encodeurs ne voient pas**. L'essai est donc intéressant (il teste la limite),
+mais **sans vérité terrain il ne conclut rien** : prévoir la mesure au sol (`SOL=1`) et, mieux, une **vidéo du dessus**.
+- **Reproductibilité** : soufflerie fixe (même position, même angle, même réglage de puissance, notés), perpendiculaire
+  à la trajectoire, centrée sur le point (0,30 ; 0,30) ; le robot traverse le jet une fois par tour, comme le tapis.
+- **Quantifier la perturbation** : vitesse du vent au niveau du robot (anémomètre) et, à défaut, la **force** sur le
+  robot, mesurée avec un peson ou une balance de cuisine (robot à l'arrêt, retenu par un fil). Ordre de grandeur :
+  ≈ 0,4 N à 5 m/s, ≈ 1,6 N à 10 m/s sur 0,03 m² ; l'adhérence des roues retient environ 5 N.
+- **Sécurité** : commencer à **faible puissance**, augmenter par paliers ; arrêter si le robot glisse de plus de
+  quelques centimètres ou menace de basculer ; protection auditive ; câble d'alimentation hors de la trajectoire ;
+  personne dans l'axe du jet.
+- **Plan** : essai à blanc à faible puissance (1 essai), puis 3 répétitions × `sans`, `fntsm`, `fntsm_dob` au réglage retenu.
+
 **Mesure de vérité terrain, sans caméra** (3 tours exacts : le robot revient à son point de départ) :
-1. Avant chaque essai, **marquer au ruban adhésif** la position des deux roues au départ.
-2. Après l'arrêt, **mesurer au ruban** l'écart entre le repère et la position finale de chaque roue ; prendre la
-   moyenne (même protocole qu'à l'étape 4). Noter dans `campagne_xxx/ecarts_sol.csv`, une ligne par essai :
-   `cas,config,rep,ecart_mm` (ex. `tapis,fntsm_dob,02,18`).
+1. Avant le premier essai, **marquer au ruban adhésif** la position des deux roues au départ.
+2. Lancer avec `SOL=1` : après **chaque** essai, le script demande l'écart au sol. Mesurer au ruban l'écart entre le
+   repère et la position d'arrêt de chaque roue, saisir la **moyenne en mm** (virgule ou point ; vide = non mesuré),
+   puis **replacer le robot sur le repère** et appuyer sur Entrée. Les valeurs sont écrites dans `ecarts_sol.csv`.
 3. `run_campagne.sh` lit lui-même la pose finale `/odom` après l'arrêt (`odom_final.csv`) ; l'analyse en tire
    l'écart de fermeture **odométrique**. **La différence entre l'écart au sol et l'écart odométrique est le
    glissement cumulé** que ni l'odométrie ni nos commandes ne voient.
@@ -566,17 +624,17 @@ le robot, suivi image par image avec OpenCV, donnerait la trajectoire réelle à
 vraie erreur de suivi (et l'âge réel de la pose). À demander si l'équipe le souhaite : un script de suivi vidéo reste
 à écrire.
 
-**Plan et commandes** (3 répétitions, 3 configurations, par perturbation : 9 essais, ~10 min chacune) :
+**Plan et commandes** (3 répétitions × 3 configurations = 9 essais par perturbation, environ 15 min chacune avec les
+mesures) :
 ```bash
-# 1. mettre en place la perturbation (par exemple le tapis), puis :
-CASES="tapis" CONFIGS="sans fntsm fntsm_dob" ./run_campagne.sh 3 campagne_tapis
-# 2. mesurer l'écart au sol après chaque essai et le noter dans campagne_tapis/ecarts_sol.csv
-# 3. analyse :
-python3 analyse_campagne.py campagne_tapis --fig ../../docs/figures/fig_campagne_tapis
+# 1. mettre en place la perturbation (par exemple le tapis) et marquer le départ, puis :
+SOL=1 CASES="tapis" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_tapis
+# 2. analyse :
+python3 analyse_campagne.py campagne_tapis --fig ../../docs/figures/fig_campagne_tapis > campagne_tapis/analyse.txt
 ```
 Faire d'abord **un essai à blanc** sans perturbation (`nominal`, ruban en place) pour vérifier le protocole de mesure.
 Pour `charge` et `seuil`, remplacer `tapis` par le nom du cas. **Résultat à rapporter honnêtement, même nul** :
-« la charge de 1 kg ne dégrade pas le suivi de plus de x mm » est une conclusion valable.
+« la charge de 0,7 kg ne dégrade pas le suivi de plus de x mm » est une conclusion valable.
 
 ### Étape 11 : simulations de référence  ✅
 
@@ -695,9 +753,63 @@ Non mesuré : l'**âge de la pose** `/odom` (40 ms supposés dans le simulateur)
   en nominal et 0,0270 → 0,0059 en gain angulaire, sans filtres puis avec). En simulation, elle reste du même ordre
   qu'avec les filtres pour le choc (0,0072), le gain linéaire (0,0069) et le huit (0,0087).
 
+### Campagne d'essais répétés, phase 1 (robot réel, 60 essais, 5 blocs)
+
+Quatre cas × trois configurations × 5 blocs, ordre aléatoire dans chaque bloc ; blocs 1 et début du 2 le 13/11, la suite
+les 17 et 19/11. Valeurs : moyenne ± IC95 de la moyenne (Student, n = 5), tirées de `analyse_finale.txt`.
+
+| Cas | Config. | Déviation de vitesse (rad/s ou m/s) | Erreur loggée (mm) | Erreur corrigée de 40 ms (mm) |
+|---|---|---|---|---|
+| nominal | sans | — | 6,9 ± 1,9 | 7,3 ± 1,4 |
+| | FNTSM | — | 2,0 ± 0,9 | 4,9 ± 0,4 |
+| | FNTSM + obs. | — | 1,8 ± 1,3 | 4,9 ± 0,2 |
+| biais_w +0,06 | sans | +0,060 ± 0,005 | 8,2 ± 1,5 | 9,8 ± 1,5 |
+| | FNTSM | +0,036 ± 0,001 | 8,1 ± 0,9 | 10,1 ± 0,8 |
+| | FNTSM + obs. | +0,001 ± 0,002 | 2,0 ± 0,7 | 4,8 ± 0,6 |
+| gain_w ×0,8 | sans | −0,107 ± 0,002 | 29,6 ± 2,2 | 28,8 ± 2,2 |
+| | FNTSM | −0,063 ± 0,002 | 14,8 ± 0,9 | 14,5 ± 0,8 |
+| | FNTSM + obs. | −0,001 ± 0,002 | 1,9 ± 0,9 | 5,0 ± 0,3 |
+| gain_v ×0,8 | sans | −0,029 ± 0,000 | 17,5 ± 0,4 | 13,1 ± 0,2 |
+| | FNTSM | −0,020 ± 0,000 | 13,0 ± 0,2 | 9,6 ± 0,4 |
+| | FNTSM + obs. | −0,001 ± 0,000 | 2,0 ± 1,1 | 4,9 ± 0,3 |
+
+- **Terme glissant (FNTSM) contre sans** (comparaisons par paires, 5 paires) : la déviation de vitesse baisse de 41 % (gain_w),
+  31 % (gain_v) et 40 % (biais_w), IC excluant 0 dans les trois cas. En position, le gain est net en gain_w (29,6 → 14,8 mm)
+  et en gain_v (17,5 → 13,0 mm), mais **nul en biais_w** : différence −0,0 ± 2,4 mm loggés (3 paires sur 5), +0,3 ± 2,2 mm
+  corrigés. Le terme glissant seul ne rejette pas un biais constant (voir l'étape 8).
+- **Observateur contre FNTSM** : la déviation de vitesse tombe de 95 % (biais_w), 98 % (gain_w) et 97 % (gain_v), 5 paires sur 5,
+  IC excluant 0. Contre sans boucle interne : 97 à 99 %. En nominal, l'observateur ne change rien à l'erreur (−0,1 ± 1,7 mm :
+  il ne dégrade pas le suivi sans perturbation). Les perturbations estimées (`dh_w`, `dh_v`) correspondent aux déviations
+  mesurées : −0,110 contre −0,107 rad/s (gain_w), −0,030 contre −0,029 m/s (gain_v), +0,054 ± 0,004 contre +0,060 pour le biais.
+- **Agitation** de la commande w (rad/s par pas, moyennes) : sans 0,004 à 0,005 ; FNTSM 0,007 à 0,009 ; FNTSM + observateur
+  0,0098 à 0,0105. L'observateur ajoute 0,001 à 0,0035 rad/s par pas au FNTSM selon le cas, avec un écart-type d'essai à essai de
+  0,002 à 0,004 : le critère (iii) (même ordre que le FNTSM filtré, 0,006 à 0,008) n'est que **partiellement** atteint.
+- **L'erreur de position dépend de l'âge supposé de la pose `/odom`** (non mesuré ; table de sensibilité, 0 / 40 / 80 ms) :
+  - robuste : en gain_w (sans 29,0 / FNTSM 15,8 / FNTSM + obs. 9,4 mm à 80 ms) et en biais_w (13,1 / 13,4 / 9,3 mm) ;
+  - **non robuste** : en nominal, à 80 ms, les trois configurations se valent (10,2 / 9,5 / 9,4 mm) ; en gain_v, l'avantage de
+    FNTSM + observateur sur sans (4,9 contre 13,1 mm à 40 ms) disparaît à 80 ms (9,2 contre 9,1 mm) et FNTSM passe devant (7,6 mm).
+    Interprétation (cohérente avec les chiffres, non vérifiée au sol) : avec une pose vieillie, un contrôleur qui annule l'erreur *vue* laisse le robot en avance de `v × âge` (≈ 5 mm à 40 ms,
+    10 mm à 80 ms), alors que sans boucle interne le robot est en retard de ≈ 17 mm : l'âge supposé joue en sens inverse.
+  - Seule la déviation de vitesse est indépendante de cet âge : **c'est elle qui porte les conclusions**.
+- **Fermeture odométrique** (départ → arrêt, 3 tours) : ≈ 25 mm en nominal pour les trois configurations, comme sur la
+  validation au sol (22 mm contre 23,9 mm) : c'est le niveau de l'odométrie. Ce n'est pas une mesure de performance : en gain_v elle vaut
+  11,7 / 17,1 / 26,6 mm (sans / FNTSM / FNTSM + obs.), probablement parce que le retard de la ligne `sans` se retranche du décalage de l'odométrie (interprétation non vérifiée).
+  Seule la mesure au sol (`SOL=1`, phase 3) donne la fermeture réelle.
+
+**Deux essais refaits.** Le 13/11 à 16:20–16:21, deux essais `sans` du bloc 2 étaient aberrants : `gain_v__sans__02`
+(66 mm au lieu de ≈ 17,5 ; la vitesse angulaire mesurée passe de +0,445 à −0,661 rad/s en 0,1 s à t = 37,9 s) et
+`biais_w__sans__02` (115 mm au lieu de ≈ 8 ; `/odom` figé à partir de t = 19,4 s pendant 28 s, le nœud pilotant à l'aveugle
+avec des commandes montant à w ≥ 0,85 rad/s). **Cause déclarée par l'équipe : le robot a été soulevé à la main pour changer sa
+position pendant la campagne.** Le lien exact avec le gel de `/odom` n'est pas démontré. Les deux essais ont été
+retirés *pour cette cause documentée*, pas à cause de leur résultat, et **refaits le 19/11** ; les logs d'origine sont conservés dans
+`campagne/incidents_13_11/`. Sans eux, la ligne `sans` est cohérente avec la simulation (≈ 7,8 et ≈ 17,5 mm) et les 60 essais
+retenus ont 5 répétitions par (cas, configuration). Conséquence : ajout du chien de garde sur `/odom` (§ Lecture de l'analyse, étape 9).
+Ces deux essais ont été faits un autre jour que les autres du bloc 2 : le bloc 2 couvre donc plusieurs séances.
+
 ### Limites de validité des résultats actuels
 
-- **Un essai par cas** (étapes 5 à 7) : pas d'intervalle de confiance. L'étape 9 y remédie.
+- **Un essai par cas** (étapes 5 à 7) : pas d'intervalle de confiance. La phase 1 de l'étape 9 y remédie (5 répétitions) ; l'ablation, le choc court et les perturbations physiques restent à faire.
+- **Deux essais refaits** (robot soulevé à la main le 13/11, voir ci-dessus) : retirés pour une cause documentée et refaits le 19/11 ; le bloc 2 couvre plusieurs séances.
 - **Erreur loggée, pas erreur réelle** : la pose `/odom` est vieillie (âge supposé 40 ms, non mesuré). Avec une
   boucle interne, l'erreur loggée sous-estime l'erreur réelle (simulation : 1,7 contre 4,8 mm en nominal).
   L'ordre des configurations en perturbation durable est robuste à cet âge ; l'écart en nominal ne l'est pas.
@@ -760,6 +872,21 @@ présenter honnêtement : l'observateur est notre ajout, pas la méthode de l'ar
 Gains de la remarque 1 de l'article, utilisés dans `inner_loop_sim.py` (robot de l'article, pas le nôtre) :
 vitesse linéaire λ = 0,015, γ = 5/3, ρ = 0,8, c1 = 0,138, c2 = 0,281 ; angulaire λ = 0,009, c1 = 0,359, c2 = 0,734.
 
+### Conditions expérimentales de l'article et leurs équivalents ici
+
+| Article (Xie et al., 2021, §4) | Ce projet |
+|---|---|
+| Boucle interne seule, `vd = 0,575 + 0,025 sin(2π·0,2 t)` m/s, `wd = 1,2 + 0,1 sin(2π·0,2 t)` rad/s | non reproduit sur le robot (v max 0,2 m/s) ; boucle interne simulée avec les gains de l'article (`inner_loop_sim.py`) |
+| Charge de 3 kg, soit m̂ = 1,67 (+67 % de masse) | `charge` ≈ 0,7 kg : même rapport de masse pour un Burger d'environ 1 kg (étape 10) |
+| Choc carré de **0,2 s** sur les roues, comparé au NTSM | choc de 0,6 s (étape 7) ; `choc_w02` : 0,2 s, durée de l'article ; **le NTSM n'est pas implémenté** |
+| Droite à 0,5 m/s, cercle R = 0,4 m à 1,2 rad/s, avec choc | cercle R = 0,3 m à 0,12 m/s ; huit |
+| Odométrie à partir des encodeurs, période de commande 0,01 s | `/odom` à 20 Hz, retard de la chaîne ≈ 0,15 s |
+| Gains externes `κx = 1,7`, `κy = 1,7`, `κφ = 1,5` | `kx = 1,7`, `ky = 30`, `kφ = 6` (retenus pour ce robot) |
+| Pas d'observateur (un travail à observateur y est cité comme voisin, réf. [17]) | observateur de perturbation ajouté (extension du projet) |
+| Perturbations : charge, choc | ajouts : biais, pertes de gain, tapis, seuil, soufflerie |
+
+La comparaison au **NTSM** est le point central de l'article (convergence en temps fini plus rapide) ; elle manque ici.
+
 ---
 
 ## 9. Paramètres du nœud `tracking_node`
@@ -787,6 +914,7 @@ paramètre décimal.
 | `pert_w_bias`, `pert_v_bias` | 0,0 | biais (rad/s, m/s) ; bornés à ±0,3 et ±0,05 |
 | `pert_w_gain`, `pert_v_gain` | 1,0 | facteur sur la commande ; borné à 0,5 … 1,5 |
 | `log_extra` | `false` | ajoute les colonnes de vitesse au log |
+| `odom_timeout` | 1,0 | arrêt de sécurité (code de sortie 3) si le contenu de `/odom` ne change plus pendant ce temps en phase TRACK ; 0 = désactivé |
 | `rate` | 50,0 | cadence (**utiliser `rate:=20.0`**, comme les essais) |
 | `cmd_type` | `auto` | `auto`, `twist` ou `stamped` |
 | `duration` | 60,0 | durée de suivi après engagement (s) |
@@ -801,7 +929,7 @@ Suivi (`tracking_node.py`) : `t, state, x, y, phi, xr, yr, phir, xe, ye, phie, v
 `vd, wd` (consignes de Kanayama), `v_meas, w_meas` (vitesses mesurées filtrées), `v_sent, w_sent` (commandes
 envoyées après saturation et quantification). Avec une variante `dob` ou `fntsm_dob` : `dh_v, dh_w` (perturbation
 estimée par l'observateur, en m/s et rad/s). `run_campagne.sh` écrit en plus `odom_final.csv` (pose `/odom` après
-l'arrêt) ; `ecarts_sol.csv` (`cas,config,rep,ecart_mm`) se remplit à la main.
+l'arrêt), range les essais interrompus par le chien de garde dans `incidents/` ; `ecarts_sol.csv` (`cas,config,rep,ecart_mm`) se remplit à la main.
 Échelon (`essai_echelon.py`) : `t, phase, v_cmd, w_cmd, t_change, x, y, phi, v_odom, w_odom`.
 L'erreur loggée `hypot(xe, ye)` est celle que voit le contrôleur (pose `/odom` vieillie) : ce n'est pas la
 vérité terrain.
@@ -822,6 +950,7 @@ vérité terrain.
 | Erreur loggée ≈ 1 mm avec la boucle interne | la pose vue par le contrôleur est vieillie (≈ 40 ms supposés) | juger sur l'erreur sous perturbation et la colonne `effet` |
 | Erreur de suivi réelle ≈ 5 mm même avec la meilleure commande | plancher `v × âge de la pose` (0,12 m/s × 0,04 s) : l'âge de la pose `/odom` est supposé, pas mesuré | conclure sur la déviation de vitesse ; citer le tableau de sensibilité à l'âge ; mesurer l'âge (caméra) si possible |
 | L'erreur loggée baisse beaucoup plus que l'erreur réelle avec la boucle interne | la boucle interne réagit à une pose vieillie : elle réduit l'erreur **vue**, pas l'erreur réelle | comparer l'erreur corrigée de l'âge et la déviation de vitesse (`analyse_campagne.py`) |
+| Erreur de centaines de mm à partir d'un instant précis, pose et vitesses du log strictement constantes (13/11, `biais_w__sans__02`) | `/odom` n'est plus reçu (ou figé) : le nœud pilotait à l'aveugle | le chien de garde (`odom_timeout`) arrête le robot ; vérifier batterie > 11 V, `ros2 topic hz /odom`, redémarrer le robot si besoin |
 | Fermeture de 3 tours lue sur le log < mesure au sol | le log s'arrête au dernier ordre, le robot avance encore de ≈ 1,5 cm | `odom_sol.py … --ros` lit la pose après l'arrêt |
 
 ---
@@ -835,6 +964,7 @@ vérité terrain.
   ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}"
   ```
 - Ne jamais lancer deux nœuds de commande en même temps.
+- **Chien de garde** : si `/odom` ne change plus pendant 1 s en phase TRACK (`odom_timeout`), le nœud arrête le robot et sort avec le code 3. Il ne remplace pas la main sur Ctrl+C.
 - Les perturbations sont bornées dans le nœud ; ne pas augmenter ces bornes sans en discuter.
 - Ne rien modifier hors de `~/projet_fntsm` (pas de `.bashrc`, pas de `~/turtlebot3_ws`).
 
@@ -854,7 +984,11 @@ vérité terrain.
 | 13/11 | Agitation de la commande : cause identifiée (bruit de pose), filtres `corr_tau`/`dvd_tau` ajoutés au nœud, **confirmés sur le robot** (agitation de w ÷ 2 en nominal, ÷ 4,6 en gain ×0,8, même rejet de la perturbation) |
 | 13/11 | Article identifié (titre, auteurs) : pas d'observateur dans son résumé. **Observateur de perturbation ajouté** (extension du projet) : 5 variantes `inner_loop`, validées en simulation (le vrai nœud dans un harnais factice) |
 | 13/11 | Campagne d'essais répétés préparée (`run_campagne.sh`, `analyse_campagne.py`), protocole des perturbations physiques |
-| | **À faire** : étape 9 (campagne), étape 10 (perturbations physiques), puis rapport |
+| 13/11 | Phase 1 de la campagne : bloc 1 puis début du bloc 2 ; à 16:20–16:21 deux essais `sans` aberrants (`gain_v` : saut de la vitesse angulaire mesurée ; `biais_w` : `/odom` figé 28 s) |
+| 17/11 | Phase 1 : blocs 2 (fin), 3 et 4 |
+| 19/11 | Phase 1 terminée (bloc 5) : 60 essais, 5 répétitions par (cas, configuration) ; analyse : l'observateur annule la déviation de vitesse (−95 à −98 % contre FNTSM) ; agitation de w : + 0,001 à + 0,0035 rad/s par pas avec l'observateur |
+| 19/11 | Cause des deux essais aberrants : robot soulevé à la main (déclaré) ; essais refaits, 60 essais propres ; ajout du **chien de garde sur `/odom`** (`odom_timeout`), `run_campagne.sh` (dossier `incidents/`, arrêt sur incident), `analyse_campagne.py` (médiane, signalement, `--exclure`) |
+| | **À faire** : ablation et choc court (étape 9), perturbations physiques (étape 10), puis rapport |
 
 ---
 

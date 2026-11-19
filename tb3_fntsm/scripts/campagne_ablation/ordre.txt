@@ -1,0 +1,1 @@
+16:54:34 bloc 01 : nominal fntsm;gain_w dob;gain_w sans;biais_w sans;nominal fntsm_dob;nominal ff;biais_w ff;nominal dob;gain_w fntsm_dob;biais_w fntsm_dob;nominal sans;biais_w fntsm;biais_w dob;gain_w ff;gain_w fntsm;

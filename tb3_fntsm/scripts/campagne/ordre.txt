@@ -1,0 +1,17 @@
+16:00:14 bloc 01 : gain_v sans;gain_v fntsm;biais_w fntsm;gain_w sans;nominal fntsm_dob;gain_w fntsm;gain_w fntsm_dob;nominal fntsm;biais_w fntsm_dob;biais_w sans;nominal sans;gain_v fntsm_dob;
+16:12:08 bloc 02 : nominal sans;biais_w fntsm;gain_w fntsm_dob;gain_v sans;biais_w sans;nominal fntsm;gain_w fntsm;biais_w fntsm_dob;gain_v fntsm;gain_v fntsm_dob;gain_w sans;nominal fntsm_dob;
+09:25:42 bloc 01 : nominal fntsm;biais_w sans;gain_w fntsm_dob;gain_w sans;gain_v fntsm_dob;gain_v fntsm;biais_w fntsm;biais_w fntsm_dob;gain_v sans;nominal fntsm_dob;gain_w fntsm;nominal sans;
+09:27:31 bloc 02 : gain_w sans;biais_w fntsm_dob;gain_w fntsm_dob;nominal fntsm;gain_v fntsm_dob;gain_v sans;nominal sans;biais_w sans;nominal fntsm_dob;gain_w fntsm;biais_w fntsm;gain_v fntsm;
+09:34:14 bloc 03 : biais_w fntsm;gain_w sans;gain_v sans;gain_w fntsm_dob;nominal sans;gain_w fntsm;biais_w sans;gain_v fntsm_dob;biais_w fntsm_dob;gain_v fntsm;nominal fntsm;nominal fntsm_dob;
+09:47:48 bloc 04 : nominal fntsm_dob;biais_w fntsm;gain_v fntsm;gain_w sans;biais_w fntsm_dob;gain_v fntsm_dob;nominal sans;gain_v sans;gain_w fntsm;biais_w sans;gain_w fntsm_dob;nominal fntsm;
+10:03:03 bloc 05 : gain_v fntsm_dob;biais_w sans;gain_w fntsm_dob;gain_w fntsm;nominal sans;nominal fntsm_dob;biais_w fntsm;biais_w fntsm_dob;nominal fntsm;gain_w sans;gain_v sans;gain_v fntsm;
+16:09:34 bloc 01 : nominal fntsm;biais_w fntsm;gain_w fntsm;gain_w fntsm_dob;nominal fntsm_dob;biais_w fntsm_dob;gain_v fntsm;gain_v sans;gain_w sans;nominal sans;biais_w sans;gain_v fntsm_dob;
+16:09:35 bloc 02 : nominal fntsm;biais_w fntsm_dob;gain_w fntsm_dob;gain_v fntsm_dob;gain_v sans;gain_w fntsm;gain_w sans;nominal sans;biais_w fntsm;gain_v fntsm;nominal fntsm_dob;biais_w sans;
+16:09:36 bloc 03 : nominal fntsm_dob;nominal sans;gain_v fntsm_dob;biais_w fntsm_dob;nominal fntsm;biais_w fntsm;gain_w fntsm_dob;gain_v fntsm;gain_w fntsm;gain_w sans;biais_w sans;gain_v sans;
+16:09:37 bloc 04 : gain_w sans;gain_v sans;gain_w fntsm_dob;gain_w fntsm;nominal fntsm_dob;nominal sans;biais_w fntsm;biais_w fntsm_dob;biais_w sans;nominal fntsm;gain_v fntsm;gain_v fntsm_dob;
+16:09:37 bloc 05 : biais_w fntsm_dob;biais_w sans;gain_v sans;biais_w fntsm;gain_v fntsm_dob;gain_w fntsm;nominal sans;gain_w sans;nominal fntsm;nominal fntsm_dob;gain_v fntsm;gain_w fntsm_dob;
+16:48:59 bloc 01 : biais_w sans;nominal fntsm;gain_v sans;gain_v fntsm;gain_w fntsm;nominal sans;biais_w fntsm_dob;biais_w fntsm;gain_w sans;nominal fntsm_dob;gain_v fntsm_dob;gain_w fntsm_dob;
+16:48:59 bloc 02 : nominal fntsm_dob;biais_w fntsm;nominal fntsm;gain_w fntsm_dob;gain_w sans;biais_w sans;gain_v fntsm;nominal sans;gain_v sans;gain_v fntsm_dob;biais_w fntsm_dob;gain_w fntsm;
+16:50:52 bloc 03 : gain_v fntsm;gain_w sans;gain_v sans;biais_w fntsm_dob;biais_w fntsm;biais_w sans;gain_w fntsm_dob;gain_v fntsm_dob;nominal sans;gain_w fntsm;nominal fntsm_dob;nominal fntsm;
+16:50:52 bloc 04 : nominal sans;gain_v fntsm;gain_v sans;biais_w fntsm_dob;biais_w fntsm;gain_w fntsm_dob;gain_w fntsm;gain_v fntsm_dob;nominal fntsm_dob;biais_w sans;nominal fntsm;gain_w sans;
+16:50:52 bloc 05 : gain_w sans;nominal sans;biais_w fntsm;gain_v sans;nominal fntsm;biais_w sans;gain_v fntsm_dob;biais_w fntsm_dob;gain_w fntsm_dob;gain_v fntsm;nominal fntsm_dob;gain_w fntsm;
