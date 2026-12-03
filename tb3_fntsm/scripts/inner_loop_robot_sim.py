@@ -38,13 +38,18 @@ from robot_model_sim import Axe, DT, TS, L                             # noqa: E
 PAT = [-0.15, -0.15, 0.30]      # oscillation de periode 3 de la vitesse /odom (mesuree : +/-22 %)
 FOREVER = 1e9
 
-# arguments de Perturbation(t0, t1, v_bias, w_bias, v_gain, w_gain) ; memes limites que le noeud
+# arguments de Perturbation(t0, t1, v_bias, w_bias, v_gain, w_gain, period, on) ; memes limites que le noeud
 SCEN = {
     "nominal": dict(),
     "biais_w": dict(t0=10.0, t1=25.0, w_bias=0.06),
     "choc_w": dict(t0=15.0, t1=15.6, w_bias=0.30),
     "gain_w": dict(t0=10.0, t1=FOREVER, w_gain=0.8),
     "gain_v": dict(t0=10.0, t1=FOREVER, v_gain=0.8),
+    # perturbation REPETEE pendant le parcours (period, on : rafales de `on` s toutes les `period` s, des t0)
+    "chocs_w": dict(t0=5.0, t1=FOREVER, w_bias=0.30, period=4.0, on=0.4),
+    "rafales_w": dict(t0=5.0, t1=FOREVER, w_bias=0.10, period=5.0, on=1.5),
+    "chocs_moy": dict(t0=5.0, t1=FOREVER, w_bias=0.60, period=4.0, on=1.0),
+    "chocs_fort": dict(t0=5.0, t1=FOREVER, w_bias=1.00, period=4.0, on=1.0),
 }
 
 

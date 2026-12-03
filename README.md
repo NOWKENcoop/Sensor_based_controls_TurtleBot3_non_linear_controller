@@ -91,6 +91,9 @@ src/
     ├── compare_fntsm.py          ← compare des logs réels avec / sans boucle interne (essais isolés)
     ├── run_campagne.sh           ← campagne d'essais répétés sur le robot (ordre aléatoire, reprise)
     ├── analyse_campagne.py       ← statistiques de la campagne : IC95, comparaisons par paires, sensibilité à l'âge de la pose
+    ├── live_view.py              ← visualiseur : carte, trajectoire qui change de couleur, perturbation marquée, robot réel + jumeau au même instant
+    ├── jumeau.py                 ← jumeau numérique : le vrai tracking_node sur le modèle identifié du robot (sans ROS)
+    ├── rviz_suivi.py             ← RViz2 : le TurtleBot réel (sans lidar), trajectoire bleue définie au lancement du nœud, trace rouge dessinée derrière lui pendant qu'il roule ; départ à la touche Entrée (option)
     ├── odom_sol.py               ← valeurs attendues pour la validation de l'odométrie au sol
     ├── analyse_log.py            ← résumé d'un log de suivi (erreur moyenne, max, finale)
     ├── plot_log.py               ← tracé d'un log
@@ -120,7 +123,7 @@ simulation est exactement ce qui tourne sur le robot.
 5. `CmdQuantizer` : compense la **troncature au centième** du robot (§11) ;
 6. publication sur `/cmd_vel`.
 
-Valeurs de la loi de Kanayama retenues : `kx = 1,7`, `ky = 30`, `kφ = 6`.
+Valeurs de la loi de Kanayama retenues : `kx = 1,7`, `ky = 30`, `kφ = 6` (gains d'origine). Pour des perturbations **répétées**, des gains externes plus forts, `ky = 100` et `kφ = 15`, ramènent le robot beaucoup plus vite sur la trajectoire (étape 9, « Le robot ne revient pas sur la trajectoire entre deux chocs »).
 
 ---
 
@@ -175,6 +178,7 @@ sont immédiates.
 | 7 | Autres perturbations (choc, gain linéaire) et huit avec boucle interne | ✅ |
 | 8 | Observateur de perturbation (extension du projet) : conception et simulation | ✅ |
 | 9 | **Campagne d'essais répétés** sur le robot : phase 1 faite (60 essais) ; ablation et choc court à faire | 🔄 |
+| — | Outil : visualisation en temps réel et jumeau numérique (`live_view.py`) : à essayer avant les phases 2 et 3 | ✅ hors robot |
 | 10 | **Perturbations physiques** et mesure au sol | ⬜ |
 | 11 | Simulations de référence | ✅ |
 | 12 | Sauvegarde git | à chaque étape |
@@ -187,7 +191,11 @@ sont immédiates.
 | 1 | ✅ **Faite** (13, 17 et 19/11) : campagne essentielle (4 cas × 3 configurations × 5 blocs) | `bash run_campagne.sh 5 campagne` | 60 | ≈ 1 h 10 |
 | 2a | Ablation : que vaut chaque brique ? (3 cas × 5 configurations × 3 blocs) | `CASES="nominal biais_w gain_w" CONFIGS="sans ff fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_ablation` | 45 | ≈ 50 min |
 | 2b | Choc court (1 cas × 4 configurations × 3 blocs) | `CASES="choc_w" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_choc` | 12 | ≈ 15 min |
-| 3 | Perturbations physiques : essai à blanc, charge ≈ 0,7 kg (le rapport de masse de l'article), charge 1,5 kg, tapis, seuil, soufflerie (voir étape 10) | `SOL=1 CASES="…" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_…` | 1 + 5 × 9 | ≈ 1 h 20 |
+| 2c | **Perturbations répétées** pendant le parcours (demande de l'encadrant : plusieurs fois, pas une seule) : 3 cas × 4 configurations × 3 blocs | `CASES="chocs_w rafales_w nominal" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_rafales` | 36 | ≈ 40 min |
+| 2d | **Les mêmes sur le huit** (demande du 03/12 : pas seulement le cercle) : 2 huits de 62,8 s | `FORME=huit CASES="chocs_w rafales_w nominal" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_rafales_huit` | 36 | ≈ 47 min |
+| 2e | **Chocs répétés plus forts**, visibles dans RViz (+0,6 puis +1,0 rad/s pendant 1 s, toutes les 4 s) : 2 cas × 4 configurations × 3 blocs, cercle puis huit | `CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_fort` ; huit : même commande avec `FORME=huit` et `campagne_fort_huit` | 24 + 24 | ≈ 25 min + 31 min |
+| 2f | **Gains externes plus forts** (`KY=100 KPHI=15`) : le robot revient sur la trajectoire entre deux chocs ; mêmes cas, cercle puis huit. ✅ **Cercle et huit faits le 03/12** (`campagne_g100`, `campagne_g100_huit`) | `KY=100 KPHI=15 CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_g100` ; huit : ajouter `FORME=huit`, dossier `campagne_g100_huit` | 24 + 24 | ≈ 25 min + 31 min |
+| 3 | Perturbations physiques : essai à blanc, charge ≈ 0,7 kg (le rapport de masse de l'article), charge 1,5 kg, tapis, seuil, **souffleur Makita à rafales répétées** (voir étape 10) | `SOL=1 CASES="…" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_…` | 1 + 5 × 9 | ≈ 1 h 20 |
 
 Les essais isolés « biais de w avec filtres » et « répétition du gain angulaire » ne sont plus nécessaires : la
 phase 1 les couvre avec répétitions.
@@ -305,8 +313,8 @@ Comparaison :
 python3 compare_fntsm.py fntsm_gainw_sans.csv fntsm_gainw_avec.csv --t0 10 --t1 100
 ```
 **Résultats attendus** (gain ×0,8) : erreur moyenne ≈ 24 mm sans, ≈ 12 mm avec ; colonne `effet` ≈ −0,105 sans,
-≈ −0,064 avec (rad/s). Les perturbations sont bornées dans le nœud (biais w ±0,3 rad/s, biais v ±0,05 m/s,
-gains entre 0,5 et 1,5).
+≈ −0,064 avec (rad/s). Les perturbations sont bornées dans le nœud (biais w ±1,0 rad/s, biais v ±0,05 m/s,
+gains entre 0,5 et 1,5 ; une valeur hors limites est ramenée à la limite **avec un avertissement** au lancement).
 **Attention** : l'erreur loggée avec boucle interne descend à environ 1 mm en nominal sans que le suivi réel
 soit à 1 mm (la pose `/odom` est vieillie ; le simulateur suppose 40 ms, non mesuré). Comparer plutôt
 l'erreur sous perturbation et la colonne `effet`.
@@ -547,6 +555,515 @@ projet mais un résultat : le modèle du robot diffère de la simulation ; relev
 <!-- Après la campagne, décommenter : ![Résultats de la campagne](docs/figures/fig_campagne_erreur.png) -->
 *(La figure `docs/figures/fig_campagne_erreur.png` est produite par l'analyse ; elle sera ajoutée ici après la campagne.)*
 
+### Outil : visualisation en temps réel et jumeau numérique  ✅ (testé hors robot)
+
+**But.** Voir **au même instant de suivi** le robot réel et son jumeau numérique sur une carte où la trajectoire
+est **dessinée d'avance** et **change de couleur** quand le robot la parcourt, avec la perturbation marquée sur la
+carte et sur la frise du temps. Trois usages : *décider* où et quand injecter la perturbation (avant l'essai), *vérifier*
+en direct que le robot suit toujours la trajectoire au moment où elle s'applique, et *justifier* le résultat à la
+soutenance (rejeu, image, GIF). Ces outils **n'ont aucune action sur la commande** : sans `viz:=true`, le nœud est
+strictement celui des essais (logs identiques octet pour octet, vérifié sur le harnais factice).
+
+**Ce qu'on lit à l'écran** (carte du haut, jumeau à gauche et robot réel à droite ; frise en bas)
+
+| Élément | Signification |
+|---|---|
+| trait gris épais | trajectoire de référence, tracée avant le départ |
+| tronçon vert → jaune → rouge | erreur de position **au moment du passage** du robot (échelle `--echelle`, 30 mm par défaut) ; il redevient gris à chaque tour |
+| triangle | le robot, **orange** pendant la perturbation |
+| cercle blanc | point de référence que le robot doit atteindre |
+| triangle ▶ orange / carré ■ orange | où sur la trajectoire la perturbation **commence** / **finit** (un seul losange pour un choc de moins de 3 s) |
+| bandeau « PERTURBATION ACTIVE » | rappel du type et de la valeur, pendant la fenêtre |
+| frise du bas | erreur en fonction du temps, bande orange = fenêtre de perturbation, trait vertical = instant courant |
+
+La couleur suit l'erreur **que voit le contrôleur** (pose `/odom` vieillie, voir §7) ; avec `--mesure ecart`, elle
+suit la distance à la trajectoire (écart latéral), qui ne compte pas le retard le long du trajet.
+
+**Le jumeau numérique n'est pas Gazebo.** `jumeau.py` exécute le **vrai** `tracking_node.py` (avec un `rclpy`
+factice, sans ROS) sur le modèle du robot **identifié le 13/11** : retard pur et premier ordre par axe, troncature au
+centième, plafond de roue, pose `/odom` vieillie de 40 ms (supposée), bruit de la vitesse. Il reproduit les essais
+réels (tableau ci-dessous). Gazebo n'a ni ce retard, ni cette troncature, ni ce bruit : le jumeau est donc **plus proche
+du robot réel** que la simulation Gazebo par défaut, et c'est ce qu'il faut dire dans le rapport. Le calcul prend
+moins d'une seconde.
+
+**Jumeau contre robot réel, phase 1** (erreur moyenne loggée en mm sur la fenêtre de mesure de chaque cas ; robot réel :
+moyenne de 5 blocs ; jumeau : un calcul, bruit de pose 1 mm ; le modèle a été identifié le 13/11 sur des échelons,
+**avant** la campagne, et n'a pas été réajusté dessus)
+
+| Cas | sans (réel / jumeau) | FNTSM (réel / jumeau) | FNTSM + observateur (réel / jumeau) |
+|---|---|---|---|
+| nominal | 6,9 / 5,9 | 2,0 / 1,4 | 1,8 / 1,7 |
+| biais_w | 8,2 / 8,6 | 8,1 / 7,7 | 2,0 / 1,6 |
+| gain_w | 29,6 / 30,5 | 14,8 / 14,8 | 1,9 / 1,7 |
+| gain_v | 17,5 / 17,0 | 13,0 / 12,3 | 2,0 / 1,7 |
+
+L'écart est **au plus 1,0 mm** sur les 12 cases (le jumeau est un peu plus bas en nominal et avec l'observateur) ; la
+déviation de vitesse du jumeau coïncide avec celle du robot à 0,001 près (gain_w : −0,106 / −0,062 / −0,001 m/s ou rad/s
+contre −0,107 / −0,063 / −0,001). Ce tableau est la **preuve que l'écran du jumeau est représentatif** ; il
+n'est valable que pour ces cas : sol, batterie et robot de la phase 1.
+
+**Commandes** (depuis `~/projet_fntsm/src/tb3_fntsm/scripts`, après `source ~/projet_fntsm/env.sh`)
+
+1. **Avant l'essai : où tombera la perturbation ?** (jumeau seul, aucun robot, aucun ROS)
+   ```bash
+   python3 live_view.py --previsu --campagne gain_w:fntsm_dob        # mêmes paramètres que run_campagne.sh
+   python3 live_view.py --previsu --campagne biais_w:sans --vitesse 4  # lecture 4 fois plus rapide
+   ```
+   Les marques ▶ et ■ montrent la position de début et de fin sur le cercle ; on vérifie que le robot est bien
+   établi sur la trajectoire (vert) **avant** le début de la perturbation.
+2. **Pendant l'essai (temps réel)**. Terminal A (visualiseur), puis terminal B (nœud, mêmes arguments que d'habitude
+   plus `viz:=true`) :
+   ```bash
+   # terminal A
+   python3 live_view.py --reel --jumeau
+   # terminal B : exactement la commande de l'essai, avec en plus  -p viz:=true
+   python3 tracking_node.py --ros-args -p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=30.0 \
+       -p kphi:=6.0 -p rate:=20.0 -p duration:=47.1 -p quant_mode:=sd -p log_extra:=true \
+       -p inner_loop:=fntsm_dob -p corr_tau:=0.2 -p dvd_tau:=0.3 -p dob_tau:=0.3 \
+       -p pert_w_gain:=0.8 -p pert_t0:=10.0 -p pert_t1:=1000.0 -p log_path:=essai_viz.csv -p viz:=true
+   ```
+   Le visualiseur peut être lancé avant ou après le nœud, tant que celui-ci tourne (la configuration est
+   conservée par le topic `/tracking/config`). Pendant l'approche, il affiche « approche … ». Marque d'un obstacle ou d'un tapis posé
+   au sol, en coordonnées du repère du robot au départ : `--marque tapis:0.30,0.30`.
+3. **Après l'essai : rejeu et justificatif**
+   ```bash
+   python3 live_view.py --rejouer campagne/gain_w__sans__01.csv --jumeau            # fenêtre ; Espace = pause
+   python3 live_view.py --rejouer campagne/gain_w__sans__01.csv --jumeau --gif gain_w_sans.gif --vitesse 3
+   python3 live_view.py --rejouer campagne/gain_w__fntsm_dob__01.csv --jumeau --png fig_gain_w_20s.png --instant 20
+   ```
+   `--png … --instant T` produit l'image fixe à l'instant T de suivi (pour le rapport) ; `--gif` ou `--mp4` (si
+   `ffmpeg` est installé) produit l'animation pour les diapositives. Pour comparer **deux configurations côte à
+   côte au même instant**, rejouer les deux logs et assembler les images à un même `--instant`.
+4. **Dans RViz** : voir la section suivante (`rviz_suivi.py`).
+
+**Paramètre du nœud** : `viz` (défaut `false`) ; avec `true`, le nœud publie la configuration (trajectoire, paramètres,
+fenêtre de perturbation, pose de départ ; latched) sur `/tracking/config` et l'état à chaque pas sur `/tracking/state`
+(deux `std_msgs/String` contenant du JSON : aucun message personnalisé à compiler).
+
+**Ce qui a été vérifié, et ce qui ne l'a pas été.**
+- Vérifié (hors robot, sur le harnais factice) : le nœud avec `viz:=false` produit des logs **identiques** à la
+  version précédente (empreinte md5 identique sur trois configurations) ; avec `viz:=true`, le log et donc la commande
+  envoyée sont **identiques** aussi, et le nœud publie 1 configuration et 942 états sur un essai de 47,1 s ; le jumeau
+  reproduit les 12 cases de la phase 1 à 1 mm près (tableau ci-dessus) ; rejeu, images, GIF et fenêtre
+  interactive (pause/reprise) testés sous écran virtuel avec Matplotlib 3.11 et PyQt5.
+- **Non vérifié** : la fenêtre sur le PC du laboratoire (version de Matplotlib et du pilote graphique : le script
+  essaie TkAgg, QtAgg, Qt5Agg, GTK3Agg), la découverte ROS entre le nœud et le visualiseur sur le robot réel,
+  `viz:=true` sur le robot. Contrôles avant le premier essai :
+  ```bash
+  python3 -c "import matplotlib, sys; print(matplotlib.__version__)"
+  python3 -c "import tkinter"                       # sinon : sudo apt install python3-tk (demander à l'encadrant)
+  python3 live_view.py --previsu --campagne gain_w:fntsm_dob      # la fenêtre doit s'ouvrir sans robot
+  ```
+  Si aucune fenêtre ne s'ouvre, le rejeu en fichier fonctionne sans écran : `--png` et `--gif`.
+- Le jumeau ne rend compte que de ce que le modèle sait faire : un robot **soulevé**, un patinage ou un tapis ne sont
+  pas dans le modèle ; c'est précisément là que l'écart entre les deux panneaux est une information.
+
+### Outil : le TurtleBot réel dans RViz (`rviz_suivi.py`)  ✅ testé hors RViz, ✅ essayé sur le robot le 03/12 (versions 3 et 4), 🔧 version 5 (traits encore plus fins, rafales) à confirmer
+
+**But.** Pour la démonstration : dans **RViz2**, le **vrai TurtleBot3 Burger** (modèle 3D du paquet
+`turtlebot3_description`, **sans le lidar**) est affiché **à la position du robot réel** ; la **trajectoire** est **dessinée en
+bleu** dès le lancement du nœud de suivi, **avant** que le robot parte ; puis, **pendant que le robot se déplace**, une
+**trace rouge** se dessine **derrière lui**, comme si un bac de peinture était accroché à l'arrière. Il n'y a **aucun robot
+simulé** : tout ce qui bouge dans RViz est le robot réel, lu sur `/odom` (via `/tracking/state`).
+
+| Élément dans RViz | Signification |
+|---|---|
+| **TurtleBot3 Burger gris foncé** | le robot réel. En temps réel : affichage **RobotModel** de RViz (modèle de `turtlebot3_description` publié par `rviz_suivi.py` **sans le lidar**, position donnée par la **TF du vrai robot** : les roues tournent comme les vraies). En répétition sans robot (`--previsu`, `--rejouer`) : mêmes maillages dessinés par des marqueurs, à la pose simulée |
+| **bande bleue fine** (18 mm), halo clair, pointillés clairs au centre, 11 chevrons « > » de sens de parcours | la trajectoire de référence, dessinée à la réception de `/tracking/config`, donc dès que le nœud est prêt, avant le départ |
+| **trace rouge fine** (7 mm, liseré rouge sombre de 1,5 mm de chaque côté, plus claire sur les 100 derniers points : peinture fraîche) | là où le robot **est passé** : un point tous les 3 mm de déplacement, **rien tant que le robot ne bouge pas**, jamais en avance sur lui. Plus étroite que la bande bleue, elle se dessine **dans** la bande : on voit l'écart de suivi (la trace sort de la bande quand l'erreur dépasse 9 mm) ; les pointillés disparaissent là où le robot est passé. Pour qu'elle recouvre la bande : `--largeur-trace 0.02` |
+| fine ligne jaune (8 mm) sur un sol clair | l'arène (côté 1,6 m ; le huit de 0,74 m y tient aussi ; `--arene 2.4` seulement pour le grand huit `a` = 0,7 m, réglage par défaut du nœud) |
+| damier noir et blanc, mât noir fin portant « depart/arrivee » au-dessus du robot | début et fin de la trajectoire, en travers de la bande ; le robot arrêté sur la ligne ne cache pas l'étiquette |
+| poteau orange fin à **boule** / à **cube** | où la perturbation **commence** / **finit** (un seul poteau, à plus grosse boule, pour un choc de moins de 3 s) ; il porte le texte de la perturbation |
+| **pions orange** (petite boule au-dessus d'une tache orange sur la bande), un poteau étiqueté à la première | perturbation en **rafales** : un pion à l'endroit du parcours où **chaque** rafale commence (les périodes de 4 s et 5 s ne divisent pas le tour de 15,7 s : les pions tombent à des endroits différents) ; l'étiquette donne le nombre de rafales et leur cadence |
+| arc orange translucide | portion du cercle parcourue pendant la perturbation |
+| anneau orange fin (Ø 32 cm) et disque très léger autour du robot | la perturbation agit en ce moment |
+| titre et ligne d'état **sur le sol de l'arène**, de part et d'autre du parcours | titre de l'essai (configuration, perturbation) ; ligne d'état : `tour_2/3\|t=19,9s\|erreur_0,6mm` (`huit_1/2` pour le huit), avec pendant une perturbation une 2e ligne `PERTURBATION:_gain_angulaire_x0,8` ; en vert `TERMINE\|erreur_moyenne_…mm\|max_…mm` à la fin de l'essai, ou `ARRETE\|essai_interrompu_a_t=…s` si le nœud s'arrête avant la fin (Ctrl+C) ; avec `pert_cue:=true` (souffleur à la main), la 2e ligne devient `SOUFFLER_MAINTENANT` pendant chaque rafale. Les textes sont écrits **en ASCII, sans espace** (`_` à la place, ponctuation collée) : sur ce PC, RViz laisse un trou de plusieurs lettres à la place d'une espace et n'affiche ni le point médian ni les accents (captures du 03/12) |
+| dalle orange | repère posé au sol : `--marque tapis:0.30,0.30` (repère du robot au départ) |
+
+**Comment ça marche.**
+- Le nœud réel est lancé avec `-p viz:=true` : il publie sa configuration (trajectoire d'une période, paramètres, fenêtre de
+  perturbation ; conservée par `/tracking/config`) puis son état à chaque pas (`/tracking/state`). `rviz_suivi.py` ne fait que
+  **lire** ces deux topics et publier des marqueurs sur `/suivi/markers`.
+- Le repère de RViz (`map`) est celui de la scène : origine au centre du parcours, axe x selon le cap de départ du robot.
+  `rviz_suivi.py` publie la transformation fixe `map → odom` sur `/tf_static` pour que l'odométrie du vrai robot s'y place
+  correctement ; avant l'arrivée de la configuration du nœud, il publie l'identité, pour que le repère `map` existe et que
+  RViz n'affiche pas d'erreur rouge pendant l'attente.
+- **Le TurtleBot** : en temps réel, c'est l'affichage standard **RobotModel** de RViz. Le robot (`turtlebot3_bringup`) publie
+  déjà la TF `odom → base_footprint` et les articulations des roues ; `rviz_suivi.py` lit l'URDF installé
+  (`turtlebot3_description/urdf/turtlebot3_burger.urdf`), **retire la forme visible du lien du lidar** (`base_scan`, lien
+  conservé pour la TF) et publie cette description sur `/suivi/robot_description`, que RobotModel affiche. **Particularité de
+  cet URDF** (vue avec `--diag-modele` sur le PC) : les noms de liens y sont écrits `${namespace}base_link`, `${namespace}base_scan`…, un
+  modèle que `turtlebot3_bringup` complète au lancement (préfixe vide par défaut) ; le script fait la même substitution. Si l'URDF local
+  est introuvable, RobotModel retombe sur le `/robot_description` du robot : le lidar est alors visible (le décocher :
+  RobotModel ▸ Links ▸ `base_scan`) et le script le dit. En répétition sans robot, il n'y a pas de TF réelle : le robot est
+  alors dessiné par des marqueurs (maillages de l'URDF, lidar exclu) ; `--marqueurs` force ce mode en temps réel, et si
+  l'URDF ou un maillage manque, il se rabat sur des formes simples **en en écrivant la raison**. `--diag-modele` montre ce qui est
+  lu (emplacements essayés, liens, joints, maillages).
+- La trace est décidée **à chaque message d'état** (position mesurée du robot), jamais à l'avance. Pendant l'approche du
+  départ (états ALIGN, TURN, DRIVE), le robot roule déjà : la trace commence donc à ce moment, et la ligne d'état
+  affiche « approche du départ ».
+- Chaque nouveau lancement du nœud (nouvelle configuration) efface la trace et redessine la trajectoire.
+- **Fin d'essai.** Quand le nœud atteint sa `duration`, il coupe la commande et s'arrête (le robot ralentit d'environ 1,5 à 2 cm,
+  voir §11) ; `rviz_suivi.py` affiche alors `TERMINE` avec l'erreur moyenne et maximale de l'essai, et garde la trace complète. Si
+  les états s'arrêtent avant (Ctrl+C), il affiche `ARRETE`. **Un seul tour** (arrêt sur le damier de départ, trajectoire peinte
+  une fois) : `-p duration:=15.7` pour le cercle R = 0,3 m à 0,12 m/s (période 15,7 s) ; la campagne d'essais garde 47,1 s (3 tours).
+
+**Sécurité.** `rviz_suivi.py` **ne commande rien** : il ne publie ni `/cmd_vel` ni aucune vitesse. Il publie seulement
+`/suivi/markers`, `/tf_static` et, **uniquement avec `--depart`**, un message vide `/tracking/go`. Il n'y a aucun robot
+simulé qui puisse toucher au vrai robot.
+
+**Marche à suivre** (chaque terminal : `source ~/projet_fntsm/env.sh`, puis `cd ~/projet_fntsm/src/tb3_fntsm/scripts`)
+1. **Contrôles avant le premier essai** (une fois) :
+   ```bash
+   which rviz2                                    # doit afficher un chemin ; sinon : sudo apt install ros-humble-rviz2
+   ls $(ros2 pkg prefix turtlebot3_description)/share/turtlebot3_description/urdf/turtlebot3_burger.urdf
+   ls $(ros2 pkg prefix turtlebot3_description)/share/turtlebot3_description/meshes/*
+   python3 rviz_suivi.py --diag-modele            # d'où vient le modèle du TurtleBot (sans ROS, sans RViz) ; à envoyer si le robot est « lambda »
+   ```
+2. **Répétition sans robot** (jumeau numérique à la place du robot réel) :
+   ```bash
+   python3 rviz_suivi.py --previsu --campagne gain_w:fntsm_dob
+   python3 rviz_suivi.py --previsu --campagne chocs_w:fntsm_dob:huit        # le huit (2 huits, 15 rafales)
+   ```
+   RViz2 s'ouvre ; la trajectoire bleue et le robot apparaissent, puis (après 1 s) le robot roule et laisse sa trace rouge.
+   Ctrl+C pour quitter (RViz se ferme avec le script). `--vitesse 3` accélère, `--boucle` recommence.
+3. **Essai réel** (le robot est lancé : `ros2 launch turtlebot3_bringup robot.launch.py`, qui fournit la TF et le modèle du TurtleBot).
+   - Terminal 1 : `python3 rviz_suivi.py` (ouvre RViz2 et attend le nœud).
+   - Terminal 2 : **exactement la commande habituelle du nœud, plus `-p viz:=true`** (voir l'étape 9 ; par exemple
+     `python3 tracking_node.py --ros-args -p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=30.0 -p kphi:=6.0 -p rate:=20.0 -p duration:=47.1 -p quant_mode:=sd -p log_extra:=true -p inner_loop:=fntsm_dob -p corr_tau:=0.2 -p dvd_tau:=0.3 -p dob_tau:=0.3 -p pert_w_gain:=0.8 -p pert_t0:=10.0 -p pert_t1:=1000.0 -p log_path:=essai1.csv -p viz:=true`).
+   - Dans RViz, la trajectoire bleue et le robot apparaissent dès que le nœud est lancé ; le robot part, la trace rouge se
+     dessine derrière lui. Le visualiseur peut être lancé avant ou après le nœud.
+4. **Départ à la touche Entrée** (pour une présentation : on règle la caméra de RViz, puis on part) :
+   - Terminal 1 : `python3 rviz_suivi.py --depart`
+   - Terminal 2 : la commande du nœud avec **`-p viz:=true -p wait_go:=true`** : le robot reste immobile.
+   - Terminal 1 : quand le cadre **PRET** s'affiche, **une main sur le Ctrl+C du terminal 2**, puis **Entrée** : un seul message
+     `/tracking/go` part. Le départ est refusé (« DEPART REFUSE ») si personne ne l'écoute : le nœud n'a pas
+     `wait_go:=true`, ou le domaine n'est pas le bon.
+5. **Rejeu d'un log** (après l'essai) : `python3 rviz_suivi.py --rejouer essai1.csv --campagne gain_w:fntsm_dob`
+   (`--campagne cas:config` donne les paramètres si le nom du log n'est pas de la forme `cas__config__bloc.csv` ; ajouter `:huit` pour un log du huit : `--campagne chocs_w:fntsm_dob:huit`).
+6. **RViz déjà ouvert** : `--sans-rviz` n'ouvre pas RViz ; ouvrir à la main `rviz2 -d suivi.rviz` (le fichier est réécrit à
+   chaque lancement ; `--ecrire-config FICHIER` écrit seulement la configuration).
+7. **Vérifier la liaison** (autre terminal) : `ros2 topic list` doit montrer `/tracking/config`, `/tracking/state`,
+   `/suivi/markers` ; `ros2 topic info /suivi/markers` doit montrer 1 publieur et 1 abonné (RViz) ; `ros2 topic info /cmd_vel`
+   ne doit lister **aucun** nœud `rviz_suivi`.
+
+Options : `--arene` (côté de l'arène jaune, m), `--vue incline|haut` (caméra de départ), `--largeur` (bande bleue, 0,018 m),
+`--largeur-trace` (trace, 0,007 m ; plus large que la bande, elle la recouvre), `--marque nom:x,y`, `--vitesse`, `--boucle`, `--avec-lidar`, `--pose0` (prévisualisation),
+`--marqueurs` (robot par marqueurs au lieu de RobotModel), `--urdf FICHIER`, `--diag-modele`, `--espace` (caractère ASCII remplaçant les
+espaces des textes, `_` par défaut ; `--espace " "` les garde), `--taille-texte 1.5`, `--texte-accents` (garde les accents ; par défaut les textes sont en ASCII pur).
+Dans RViz, le panneau de gauche permet de masquer les éléments (les espaces de noms de « Suivi » se décochent un à un).
+
+**Ce qui est vérifié, et ce qui ne l'est pas.**
+- *Hors RViz* (faux ROS, **messages réels enregistrés** du nœud : 1 configuration, 942 états) : la trajectoire bleue
+  (361 points) est publiée **avant** tout état et la trace est **absente** tant que le robot n'a pas bougé (bruit
+  d'odométrie de 0,5 mm sans effet) ; un point de trace tous les ≥ 3 mm, dernière extrémité = robot (via `map → odom`,
+  0,00 mm), trace à moins de 5 mm de la trajectoire bleue ; trace qui démarre pendant l'approche (états sans erreur) ;
+  poteaux, arc, disque et textes de perturbation (gain permanent, biais borné, choc court) ; `--depart` ; rejeu d'un log
+  réel et prévisualisation par le jumeau ; configuration RViz en YAML valide ; description du robot sans lidar (le lien
+  `base_scan` reste, sans forme) ; lecture de l'URDF avec joint écrit à l'envers ou `xmlns` par défaut ; raison de chaque
+  repli écrite ; aucun éditeur sur `/cmd_vel`.
+- *Diagnostic sur le PC, 03/12 (`--diag-modele`)* : URDF trouvé dans `~/turtlebot3_ws/install/turtlebot3_description/…`, 7 liens
+  nommés `${namespace}…`, quatre maillages (`burger_base`, `left_tire`, `right_tire`, `lds`) ; version 2 : « 0 element retire » car le lien
+  s'appelait `${namespace}base_scan`. Corrigé (le lidar est aussi reconnu à son maillage `lds.stl`) et testé sur un URDF de même forme.
+- *Premier essai sur le PC, 03/12* : RViz s'ouvre ; arène jaune, cercle bleu, flèche verte et textes s'affichent ; le
+  TurtleBot réel (RobotModel coché à la main) se place au départ du cercle, ce qui confirme la transformation `map → odom` ;
+  le signal `/tracking/go` envoyé par `rviz_suivi.py --depart` a bien été reçu par le nœud réel, qui a suivi pendant environ
+  45 s (arrêt manuel avant la fin des 47,1 s : log tronqué). **Problèmes vus** : (1) le lidar apparaissait avec RobotModel
+  (le réglage `base_scan` écrit dans le fichier de configuration ne l'a pas masqué ; cause non observée) ; (2) la première version affichait « formes
+  simples (URDF … introuvable) » alors que l'URDF existe : la cause exacte n'a pas été observée ; la lecture de l'URDF a été
+  rendue indépendante de l'ordre des joints et des espaces de noms, et le message dit maintenant la vraie raison ; (3) les textes
+  avaient des espaces d'environ 1 m (remplacées par `·`). Ces trois corrections sont testées hors RViz seulement.
+- *Essais d'un tour sur le robot réel, 03/12 (version 3 ; `duration:=15.7`, sans perturbation, puis `fntsm_dob` avec gain angulaire ×0,8 dès 5 s)*.
+  **Vu sur vos captures** : le lidar ne se distingue plus sur le robot (le terminal annonce « lidar retire (2 element(s)) ») ; la trace rouge se dessine derrière le
+  robot et s'arrête au robot, le reste de la bande reste bleu ; le modèle du robot avance avec la tête de la trace ; pendant la perturbation, le poteau
+  orange, le disque orange et le texte « PERTURBATION : gain angulaire ×0,8 » s'affichent ; à la fin du tour le nœud s'arrête de lui-même et RViz affiche
+  `TERMINE` (valeurs affichées : « erreur moyenne 8,5 mm, max 19,7 mm » sans boucle interne ; « 2,5 mm, max 23,7 mm » avec FNTSM + observateur : un seul
+  tour chacun, calculés par l'affichage, **à ne pas citer comme mesures de campagne**) ; le robot est resté sur le damier. **Défauts vus** : traits trop
+  épais (trace de 30 mm qui recouvre presque toute la bande bleue, arène de 40 mm, flèches pleines) ; mots des textes toujours séparés de plusieurs
+  lettres, le point médian n'apparaissant pas, et textes coupés au bord de la vue ; étiquette « depart / arrivee » cachée par le robot arrêté sur la
+  ligne. **Corrigé dans la version 4** : bande 26 mm, trace 10 mm dans la bande, arène 12 mm, chevrons fins, damier réduit, étiquette sur un mât au-dessus du
+  robot, anneau orange, textes en ASCII sans espace placés sur le sol de l'arène (testé hors RViz, rendu de contrôle vu de dessus).
+- *Version 4 sur le PC, 03/12 à 13 h 21 (un tour sans perturbation, `TERMINE\|erreur_moyenne_8,3mm\|max_21,0mm`)*. **Vu sur la capture** : les textes en `_` sont lisibles
+  (mots à largeur normale : l'hypothèse sur la police de RViz est confirmée) ; titre et ligne d'état sont sur le sol de l'arène ; la bande bleue avec la trace
+  rouge dedans, les chevrons et l'arène sont nets ; le robot est arrêté sur le damier. **Défauts vus / demandes** : traits encore à affiner (« réduit encore
+  l'épaisseur des traits ») ; étiquette « depart/arrivee » en partie cachée par le robot. **Version 5** : bande 18 mm, trace 7 mm (liseré 1,5 mm), arène 8 mm,
+  pointillés 2 mm, chevrons 3 mm, damier de 12 mm, poteaux de 8 mm, étiquette de départ plus haute (0,31 m) ; **rafales** de perturbation (pions orange,
+  voir l'étape 9) ; testé hors RViz.
+- **Non vérifié** : le rendu de la version 5 dans RViz2 (traits à 18, 7 et 8 mm, pions et taches des rafales, anneau, transparence de l'arc et du disque) ;
+  que RViz affiche le retour à la ligne (2e ligne de l'état pendant une perturbation, 2e ligne du titre et du poteau en rafales) ; la simultanéité robot réel /
+  affichage (décalage attendu : un pas de commande + l'âge de la pose `/odom` ; non rapportée) ; les maillages en mode `--marqueurs` ; la vue de départ de la caméra.
+
+**Perturbations répétées pendant le parcours (demande de l'encadrant, 03/12).** L'encadrant demande que les
+perturbations ne soient **pas appliquées une seule fois**, mais **plusieurs fois au cours d'un parcours**. Le nœud sait
+maintenant les répéter : `pert_period` (s) et `pert_on` (s) découpent la fenêtre [`pert_t0`, `pert_t1`) en **rafales** : la
+perturbation agit pendant `pert_on` secondes à `pert_t0`, `pert_t0 + pert_period`, `pert_t0 + 2 pert_period`, … Par défaut
+(`pert_period` = 0) rien ne change : **logs identiques à l'ancienne version** (empreinte md5) sur 4 essais, dont un choc court et
+un gain permanent.
+
+| Cas | Perturbation (sur la commande de w) | Rafales sur 47,1 s |
+|---|---|---|
+| `chocs_w` | +0,3 rad/s pendant 0,4 s, toutes les 4 s dès 5 s (comme `choc_w`, mais répété) | 11 |
+| `rafales_w` | +0,1 rad/s pendant 1,5 s, toutes les 5 s dès 5 s (rafales longues, plus proches d'un souffleur) | 9 |
+
+```bash
+CASES="chocs_w rafales_w nominal" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_rafales   # 36 essais, ≈ 40 min
+python3 analyse_campagne.py campagne_rafales --fig campagne_rafales/fig
+python3 rviz_suivi.py --previsu --campagne chocs_w:fntsm_dob      # répétition dans RViz, sans robot : un pion orange par rafale
+```
+- Les périodes (4 s, 5 s) ne divisent pas le tour de 15,7 s, mais 4 s vaut presque un **quart de tour** (3,93 s) : sur le cercle, les chocs
+  tombent surtout en **4 endroits** (RViz : 4 groupes de 3 pions), ce qui est sans importance puisque la courbure est partout la même. Sur le huit
+  (31,4 s = 7,85 périodes), les chocs sont répartis sur tout le parcours, courbures et sens de rotation compris. Sous des chocs forts, la trace du
+  cercle sans boucle interne prend la forme d'un **carré aux coins arrondis** (4 chocs par tour, aux mêmes endroits).
+- L'analyse mesure l'**erreur** de 5 s à la fin et l'**effet** (déviation de vitesse) **dans les rafales seulement** ; l'observateur
+  est comparé au biais injecté. Ne comparer que les configurations **d'un même cas** : les fenêtres de mesure diffèrent
+  (2 s pour `nominal`, 5 s pour les cas répétés).
+- Vérifié hors robot : 11 rafales de 0,4 s exactement (88 pas de commande), `w_sent − w_cmd` = +0,305 rad/s dans les rafales
+  et ≈ 0 en dehors ; validation des paramètres ; `analyse_campagne.py` sur 36 essais produits par le jumeau.
+- **Simulation (jumeau, 3 tirages ; erreur loggée moyenne en mm ; pas des mesures du robot)** : `chocs_w` : sans boucle 3,3 /
+  FNTSM 4,6 / observateur seul 2,2 / FNTSM + observateur 1,9 ; `rafales_w` : 4,0 / 4,5 / 2,4 / 2,0. À confirmer sur le robot :
+  sous des perturbations répétées le FNTSM seul ferait **moins bien que sans boucle interne** (cause non étudiée), et
+  l'observateur corrigerait.
+
+**Le même essai sur le huit (demande du 03/12 : tester aussi le huit, pas seulement le cercle).** `FORME=huit` remplace le cercle par
+le huit de l'étape 7 (`a` = 0,4 m, `W` = 0,2 rad/s ; 31,4 s par huit) sur **2 huits = 62,8 s** : le robot revient à son point de départ,
+comme avec 3 tours de cercle. Les cas, les configurations et l'analyse sont les mêmes ; seules la trajectoire et la durée changent.
+```bash
+FORME=huit CASES="chocs_w rafales_w nominal" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_rafales_huit   # 36 essais, ≈ 47 min
+python3 analyse_campagne.py campagne_rafales_huit --fig campagne_rafales_huit/fig
+python3 rviz_suivi.py --previsu --campagne chocs_w:fntsm_dob:huit      # huit dans RViz, sans robot
+```
+- **Place** : zone libre de 1,2 m × 1,2 m ; le point de départ est le **croisement du huit**, au centre d'un carré de 0,74 m de côté :
+  poser le robot au centre de la zone, quel que soit son cap.
+- **Un dossier = une forme** : le script écrit `forme.txt` dans le dossier et **refuse** de mélanger cercle et huit (`FORME=huit` avec
+  un dossier de cercle : arrêt immédiat) ; `analyse_campagne.py` affiche la forme lue.
+- Sur 62,8 s, les rafales sont plus nombreuses : **15** chocs de 0,4 s (`chocs_w`), **12** rafales de 1,5 s (`rafales_w`), **15** rafales de
+  1 s signalées (`souffle_rafales`, étape 10). Le huit passe par des courbures et des sens de rotation différents : une même rafale
+  de w n'a pas le même effet à chaque endroit.
+- RViz : `--campagne cas:config:huit` (prévisualisation et rejeu) ; le compteur affiche `huit_1/2`, `huit_2/2` ; l'arène de 1,6 m convient.
+  Avec le nœud réel, rien à préciser : RViz lit le huit dans la configuration publiée par le nœud.
+- **Simulation (jumeau, 3 tirages ; erreur loggée moyenne en mm ; pas des mesures du robot)**, sans boucle / FNTSM / observateur seul /
+  FNTSM + observateur : nominal 8,8 / 2,3 / 3,6 / 2,6 ; `chocs_w` 11,9 / 6,6 / 3,8 / 2,7 ; `rafales_w` 12,1 / 6,5 / 3,8 / 2,7. Le nominal sans boucle
+  (8,8 mm) est proche de la mesure du robot (8,1 mm, étape 7). **À confirmer sur le robot** : sur le huit, contrairement au cercle,
+  le FNTSM seul améliorerait déjà l'erreur sous rafales, et l'observateur l'améliorerait encore ; l'observateur n'a **jamais été essayé
+  sur le huit réel**.
+
+**Chocs plus forts, visibles dans RViz (constat du 03/12).** Le premier essai réel des rafales (+0,3 rad/s pendant 0,4 s) a été jugé **trop
+léger** : dans RViz, la trace rouge reste dans la bande bleue de 18 mm, on ne voit pas la perturbation (erreur moyenne 3,8 mm, pic
+23,6 mm sur le cercle ; 2,5 mm et 22,2 mm sur le huit, avec FNTSM + observateur). Deux raisons :
+- un choc de +0,3 rad/s pendant 0,4 s ne tourne le robot que de **0,12 rad (7°)**, et la loi de suivi (`ky` = 30, `kphi` = 6) le corrige vite (jumeau : écart
+  maximal de 9 mm sans boucle interne, 5 mm avec FNTSM + observateur) ;
+- RViz ne montre que l'**écart latéral** (la trace comparée à la ligne bleue). Un biais sur **v** décale le robot **le long** de la
+  trajectoire et ne se voit pas : pour une démonstration visible, la perturbation doit porter sur **w**.
+
+La limite du nœud sur `pert_w_bias` passe donc de ±0,3 à **±1,0 rad/s** (le robot sait tourner à 2,84 rad/s ; la saturation des roues à 0,20 m/s
+reste en place, elle ramène +1,0 rad/s à ≈ +0,96 rad/s en pratique). Deux cas s'ajoutent, des chocs de **1 s** toutes les 4 s dès 5 s :
+
+| Cas | Choc sur w | Chocs sur le cercle (47,1 s) | Chocs sur le huit (62,8 s) |
+|---|---|---|---|
+| `chocs_w` | +0,3 rad/s pendant 0,4 s | 11 | 15 |
+| `chocs_moy` | **+0,6 rad/s pendant 1 s** | 11 | 15 |
+| `chocs_fort` | **+1,0 rad/s pendant 1 s** | 11 | 15 |
+
+```bash
+CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_fort                    # cercle, 24 essais, ≈ 25 min
+FORME=huit CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_fort_huit    # huit, 24 essais, ≈ 31 min
+python3 rviz_suivi.py --previsu --campagne chocs_fort:sans             # voir l'écart dans RViz sans robot ; essayer aussi chocs_fort:fntsm_dob et :huit
+```
+**Simulation (jumeau, 3 tirages ; erreur loggée moyenne en mm, sans boucle / FNTSM / observateur seul / FNTSM + observateur ; pas des mesures du robot)** :
+
+| | `chocs_w` | `chocs_moy` | `chocs_fort` |
+|---|---|---|---|
+| Cercle | 3,3 / 4,6 / 2,2 / 1,9 | 31,9 / 22,8 / 12,7 / 8,3 | 53,3 / 41,5 / 32,2 / 22,3 |
+| Huit | 11,9 / 6,6 / 3,8 / 2,7 | 51,2 / 32,3 / 17,3 / 11,3 | 80,4 / 58,5 / 45,9 / 32,6 |
+
+**Écart maximal de la trace à la trajectoire** (jumeau, `chocs_fort`) : cercle ≈ **86 mm sans boucle**, ≈ 39 mm avec FNTSM + observateur ;
+huit ≈ **114 mm** sans boucle, ≈ 53 mm avec. Soit 5 à 6 fois la largeur de la bande bleue : visible. **Pour la démonstration**, lancer le **même**
+choc fort avec `inner_loop:=none` puis `inner_loop:=fntsm_dob` : la trace rouge s'écarte de la ligne bleue dans le premier cas et la suit de plus près
+dans le second.
+- **Prudence** : le jumeau **sous-estime** les erreurs du robot réel (cercle `chocs_w`, FNTSM + observateur : 1,9 mm simulés, 3,8 mm mesurés, pic de 23,6 mm).
+  Commencer par `chocs_moy`, une main sur le Ctrl+C, puis `chocs_fort`. Zone libre de 1,2 m × 1,2 m minimum (huit : l'écart de 11 cm sans boucle
+  laisse 12 cm de marge de chaque côté), rien d'autre dans la zone.
+- Une valeur de `pert_w_bias` hors des limites est ramenée à la limite : le nœud l'écrit (`pert_w_bias = 1.5 hors des limites : ramene a 1.0`), il ne tronque plus en silence.
+- Le souffleur (étape 10) est une **force** : sa puissance n'a rien à voir avec ces biais, qui ne servent qu'à une perturbation logicielle visible et
+  répétable ; l'intensité du souffleur se règle à la distance et se mesure à part (anémomètre ou peson, étape 10).
+
+**Le robot ne revient pas sur la trajectoire entre deux chocs (constat du 03/12, remarque de l'encadrant).** Premiers essais réels des chocs forts
+(1 essai chacun, erreur loggée moyenne / pic en mm ; entre parenthèses la moyenne du jumeau) :
+
+| Essai | Sans boucle interne | FNTSM + observateur |
+|---|---|---|
+| Cercle, `chocs_moy` (+0,6 rad/s, 1 s) | 27,5 / 47,2 (jumeau 31,9) | non fait |
+| Cercle, `chocs_fort` (+1,0 rad/s, 1 s) | 44,4 / 71,3 (53,3) | **21,0 / 37,5** (22,3) |
+| Huit, `chocs_fort` | 76,1 / 136,4 (80,4) | **37,1 / 66,5** (32,6) |
+
+Deux constats. (1) Le jumeau prévoit les erreurs moyennes à 6 à 20 % près, et la boucle interne **divise l'erreur par 2** (2,1 sur le cercle,
+2,05 sur le huit ; le jumeau prévoyait 2,4 et 2,5). (2) **Mais la trace rouge ne revient pas sur la ligne bleue entre deux chocs**, même avec FNTSM + observateur : l'encadrant attend que le
+robot « retrouve sa trajectoire » après **chaque** perturbation, et ce n'est pas le cas.
+
+**Cause.** Ce n'est pas la boucle interne : elle corrige le suivi de **vitesse**. Le retour sur la trajectoire est le travail de la boucle **externe**
+(Kanayama), qui est lente à 0,12 m/s : l'écart latéral obéit à `ÿe = −v²·ky·ye − v·kφ·ẏe`, donc une pulsation `ωn = v·√ky` et un amortissement
+`ζ = v·kφ / (2·ωn)`. Avec `ky` = 30 et `kφ` = 6 : `ωn` = 0,66 rad/s, `ζ` = 0,55, l'écart décroît comme `e^(−0,36·t)` : constante de temps **2,8 s**, il ne
+retombe qu'à 34 % en 3 s, soit le temps entre la fin d'un choc et le suivant. Le jumeau le confirme : 0,5 s avant le choc suivant, la trace est encore à **45 mm**
+de la ligne sans boucle interne (13 mm avec FNTSM + observateur) ; elle ne repasse **pratiquement jamais** sous 10 mm avant le choc suivant. La vitesse ne peut pas augmenter beaucoup
+(saturation des roues, §5) : le levier est le **gain externe**.
+
+**Remède : `ky` et `kφ` plus forts** (à 100 / 15 : `ωn` = 1,2 rad/s, `ζ` = 0,75, constante de temps 1,1 s ; à 150 / 20 : 0,8 s). Jumeau, `chocs_fort`, 3 tirages ; écart de la trace à la trajectoire : maximal, 0,5 s avant le choc suivant, nombre de chocs après lesquels l'écart **repasse sous 10 mm et y reste** jusqu'au choc suivant, et temps de retour
+depuis la fin du choc (« 3 à 6 sur 10 » : le résultat dépend du tirage de bruit, l'écart avant le choc suivant étant proche du seuil) :
+
+| | Gains `ky` / `kφ` | Écart max (mm) | Avant le choc suivant (mm) | Chocs revenus | Retour (s, sur les revenus) |
+|---|---|---|---|---|---|
+| Cercle, sans boucle | 30 / 6 (origine) | 85 | 45 | 0 sur 10 | jamais |
+| | **100 / 15** | 45 | 2,2 | 10 sur 10 | 1,9 |
+| | 150 / 20 | 37 | 1,9 | 10 sur 10 | 1,4 |
+| Cercle, FNTSM + observateur | 30 / 6 | 38 | 13 | 3 à 6 sur 10 | 2,9 |
+| | **100 / 15** | 23 | 1,1 | 10 sur 10 | 1,1 |
+| | 150 / 20 | 19 | 1,0 | 10 sur 10 | 0,7 |
+| Huit, sans boucle | 30 / 6 | 114 | 73 | 0 sur 14 | jamais |
+| | **100 / 15** | 50 | 15 | 3 sur 14 | 2,2 |
+| | 150 / 20 | 39 | 7,1 | 12 sur 14 | 2,3 |
+| Huit, FNTSM + observateur | 30 / 6 | 52 | 27 | 0 sur 14 | jamais |
+| | **100 / 15** | 25 | 4,6 | 14 sur 14 | 2,0 |
+| | 150 / 20 | 20 | 2,0 | 14 sur 14 | 1,2 |
+
+Erreur loggée moyenne du jumeau (mm ; sans boucle / FNTSM / observateur seul / FNTSM + observateur ; 3 tirages), gains 100 / 15 contre 30 / 6 :
+
+| | `chocs_moy` | `chocs_fort` |
+|---|---|---|
+| Cercle, 30 / 6 | 31,9 / 22,8 / 12,7 / 8,3 | 53,3 / 41,5 / 32,2 / 22,3 |
+| Cercle, **100 / 15** | 11,6 / 7,6 / 5,6 / 3,8 | 19,2 / 14,0 / 11,5 / 8,2 |
+| Huit, 30 / 6 | 51,2 / 32,3 / 17,3 / 11,3 | 80,4 / 58,5 / 45,9 / 32,6 |
+| Huit, **100 / 15** | 16,8 / 10,6 / 6,3 / 4,3 | 26,6 / 19,7 / 15,2 / 11,0 |
+
+- **Pourquoi 100 / 15 et pas plus** : plus de gain, c'est plus de réactivité mais aussi plus d'agitation de la commande (variation de w par pas, FNTSM +
+  observateur, cercle, `chocs_fort` : 0,026 à 30 / 6, 0,047 à 100 / 15, 0,061 à 150 / 20) et moins de marge sur les retards. Jumeau avec un retard
+  **supplémentaire de 100 ms** sur les deux axes et une pose vieillie de 80 ms (plante mal identifiée) : 100 / 15 reste stable (nominal, 1,3 mm), 150 / 20
+  commence à osciller sur le cercle (2,9 mm, agitation ×5) et 300 / 30 devient agité dès +50 ms (agitation doublée). **Essayer 100 / 15 d'abord** ; 150 / 20 seulement si le robot réel
+  est sans oscillation à 100 / 15. Le nominal s'améliore aussi (cercle sans boucle, erreur loggée : 5,9 → 2,1 mm).
+- **Ce qui change dans le rapport** : les résultats des étapes 3 à 8 et des campagnes à 30 / 6 restent valables comme **gains d'origine**. Les résultats à 100 / 15 sont une
+  **série à part** : ne comparer les configurations (sans, FNTSM, …) qu'**à gains égaux**. `run_campagne.sh` écrit `gains.txt` dans le dossier et **refuse de mélanger**
+  deux jeux de gains ; `analyse_campagne.py` affiche les gains lus.
+```bash
+CERCLE2="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=100.0 -p kphi:=15.0 -p rate:=20.0 -p duration:=47.1 -p quant_mode:=sd -p log_extra:=true"
+HUIT2="-p traj:=eight -p anchor:=robot -p a:=0.4 -p W:=0.2 -p ky:=100.0 -p kphi:=15.0 -p rate:=20.0 -p duration:=62.8 -p quant_mode:=sd -p log_extra:=true"
+python3 tracking_node.py --ros-args $CERCLE2 $AVEC $FORT -p log_path:=g100_fort_cercle_avec.csv $VIZ     # un essai réel avec RViz
+KY=100 KPHI=15 CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_g100               # campagne, cercle
+KY=100 KPHI=15 FORME=huit CASES="chocs_moy chocs_fort" CONFIGS="sans fntsm dob fntsm_dob" bash run_campagne.sh 3 campagne_g100_huit # campagne, huit
+python3 rviz_suivi.py --previsu --campagne chocs_fort:fntsm_dob --ros-args -p ky:=100.0 -p kphi:=15.0   # voir le retour sur la ligne sans robot
+```
+(`$AVEC`, `$FORT`, `$VIZ` : voir les raccourcis de la phase 2e.) **Les entiers sont refusés par ROS** : écrire `100.0`, pas `100`, dans `-p ky:=…`
+(`run_campagne.sh` accepte `KY=100`). Les chocs mesurent maintenant 1 s toutes les 4 s : si le retour est encore jugé trop lent, allonger la pause (`pert_period:=6.0`) est le
+second levier (le choc, lui, reste le même).
+
+**Résultat réel avec `ky` = 100, `kφ` = 15 (03/12, 1 essai chacun, erreur loggée moyenne / pic en mm ; entre parenthèses le jumeau, et à 30 / 6 l'essai réel précédent)** :
+
+| Essai, `chocs_fort` | 30 / 6 (réel) | **100 / 15 (réel)** | 100 / 15 (jumeau) |
+|---|---|---|---|
+| Cercle, FNTSM + observateur | 21,0 / 37,5 | **8,2 / 23,0** | 8,2 / 23,1 |
+| Cercle, sans boucle interne | 44,4 / 71,3 | **17,7 / 45,7** | 19,2 / 45,7 |
+| Huit, FNTSM + observateur | 37,1 / 66,5 | **11,2 / 24,6** | 11,0 / 25,2 |
+| Huit, sans boucle interne | 76,1 / 136,4 | **24,7 / 51,9** | 24,9 / 52,8 (*) |
+
+(*) Jumeau recalculé sur la même base que le bandeau de RViz, **tout le suivi** (3 tirages : 24,9 / 24,9 / 24,9 et pics 53,1 / 52,8 / 52,8) ; sur la fenêtre à partir de 5 s utilisée par
+`analyse_campagne.py`, la moyenne du jumeau est de 26,6 mm (tableau précédent).
+
+Les gains 100 / 15 divisent l'erreur moyenne par **2,5 à 3,3** (cercle : 21,0 → 8,2 et 44,4 → 17,7 ; huit : 37,1 → 11,2 et 76,1 → 24,7), sans oscillation visible dans RViz, et le jumeau a **prévu les
+valeurs réelles** à 8 % près pour les moyennes et à 3 % près pour les pics (23,0 / 23,1 ; 45,7 / 45,7 ; 24,6 / 25,2 ; 51,9 / 52,8). Dans RViz, la trace reste bien plus près de la ligne bleue
+(FNTSM + observateur : presque dessus entre les chocs ; sans boucle interne, des écarts de 4 à 5 cm subsistent au pic de chaque choc). Pas encore essayé sur le robot : 150 / 20, les campagnes complètes.
+
+**Mesurer le retour sur les logs réels** : `analyse_retour.py` calcule, à partir des logs, l'écart de la trace à la trajectoire (ce que montre RViz), puis après **chaque** choc le pic, l'écart
+0,5 s avant le choc suivant et le temps de retour ; il trace la figure (écart en fonction du temps, bandes grises = chocs). **Définition du retour** : le robot est « revenu » si l'écart
+**repasse sous 10 mm et y reste** jusqu'au choc suivant ; le temps de retour se compte depuis la fin du choc. (Une première version, utilisée le 03/12 au début, comptait le premier passage sous le seuil : elle prenait pour
+un retour une trace qui **traverse** la ligne en s'en éloignant, surtout au croisement du huit, avec 75 mm d'écart juste après. Corrigé le jour même ; les décomptes de cette version ne sont pas repris.)
+```bash
+python3 analyse_retour.py fort_cercle_avec.csv g100_fort_cercle_avec.csv --etiquettes "FNTSM+obs 30/6" "FNTSM+obs 100/15" --fig retour_cercle_avec.png
+python3 analyse_retour.py fort_cercle_sans.csv g100_fort_cercle_sans.csv --etiquettes "sans 30/6" "sans 100/15" --fig retour_cercle_sans.png
+python3 analyse_retour.py fort_huit_avec.csv g100_fort_huit_avec.csv --etiquettes "FNTSM+obs 30/6" "FNTSM+obs 100/15" --fig retour_huit_avec.png
+python3 analyse_retour.py fort_huit_sans.csv g100_fort_huit_sans.csv --etiquettes "sans 30/6" "sans 100/15" --fig retour_huit_sans.png
+```
+Options : `--t0 5.0 --periode 4.0 --duree-choc 1.0` (horaire de `chocs_moy` / `chocs_fort`, valeurs par défaut ; `--periode 5.0 --duree-choc 1.5` pour `rafales_w`), `--seuil 10`. Le dernier choc, trop près de la fin de l'essai
+pour laisser une période de retour, est affiché mais **non compté**. Vérifié sur le jumeau : mêmes valeurs que l'étude ci-dessus (cercle, FNTSM + observateur : 3 à 6 chocs sur 10 revenus à 30 / 6, 10 sur 10 à 100 / 15 en 1,1 s ; huit, sans boucle : 0 sur 14 à 30 / 6, 3 sur 14 à 100 / 15).
+
+**Résultat sur les logs réels (03/12, 1 essai chacun, `chocs_fort`, écart de la trace à la trajectoire en mm ; entre parenthèses le jumeau)** :
+
+| Essai | Gains `ky` / `kφ` | Écart moyen / max | Pic moyen après un choc | Écart 0,5 s avant le choc suivant | Chocs revenus | Retour (s) |
+|---|---|---|---|---|---|---|
+| Cercle, FNTSM + observateur | 30 / 6 | 22,3 / 37,3 | 33,9 | 13,7 (12,8) | 3 sur 10 (3 à 6) | 2,9 (2,9) |
+| | **100 / 15** | **8,2 / 23,0** | 21,7 | **0,4** (1,1) | **10 sur 10** (10) | **1,1** (1,1) |
+| Cercle, sans boucle interne | 30 / 6 | 46,4 / 70,9 | 68,6 | 38,6 (44,5) | 0 sur 10 (0) | jamais |
+| | **100 / 15** | **17,6 / 44,3** | 43,1 | **2,7** (2,2) | **10 sur 10** (10) | **1,9** (1,9) |
+| Huit, FNTSM + observateur | 30 / 6 | 37,1 / 60,1 | 47,4 | 34,4 (27,1) | 0 sur 14 (0) | jamais |
+| | **100 / 15** | **11,4 / 23,8** | 19,6 | **5,7** (4,6) | **14 sur 14** (14) | **2,0** (2,0) |
+| Huit, sans boucle interne | 30 / 6 | 71,3 / 120,9 | 92,2 | 74,2 (73,1) | 0 sur 14 (0) | jamais |
+| | **100 / 15** | **24,1 / 48,4** | 39,4 | **14,9** (15,2) | **4 sur 14** (3) | **2,4** (2,2) |
+
+Un choc est « revenu » si l'écart repasse sous 10 mm et y reste jusqu'au choc suivant ; temps de retour moyen sur les chocs revenus, depuis la fin du choc ; entre parenthèses, le jumeau (tableau précédent).
+Version corrigée de `analyse_retour.py`, relancée sur les logs réels le 03/12.
+
+Ce que le tableau montre :
+- **Avec les gains d'origine, le constat de l'encadrant est confirmé par les mesures** : 0,5 s avant le choc suivant, la trace est encore à 14 mm (cercle) et 34 mm (huit) de la ligne avec FNTSM + observateur, et à 39 mm (cercle)
+  et 74 mm (huit) sans boucle interne ; le robot est revenu sous 10 mm avant le choc suivant **3 fois sur 24** avec FNTSM + observateur (3 sur 10 sur le cercle, 0 sur 14 sur le huit) et **jamais** sans boucle interne (0 sur 24).
+- **À 100 / 15, le robot revient sur la ligne après chaque choc avec FNTSM + observateur** : 10 sur 10 sur le cercle (**1,1 s**), 14 sur 14 sur le huit (**2,0 s**) ; sans boucle interne, 10 sur 10 sur le cercle (1,9 s). Écart avant le choc suivant : 0,4 mm
+  (de 0,1 à 0,6 mm selon le choc) sur le cercle, 5,7 mm sur le huit (1,5 à 10,0 mm) ; les 10 chocs du cercle donnent des pics presque identiques, 20,1 à 23,0 mm : l'essai est **reproductible**. **Sans boucle interne sur le huit : 4 sur 14 seulement**
+  (2,4 s ; 14,9 mm avant le choc suivant, au-dessus de 10 mm pour 11 des 14 chocs).
+- **Deux rôles distincts.** La boucle interne **divise le pic par 2** (cercle : 21,7 mm contre 43,1 mm sans ; huit : 19,6 mm contre 39,4 mm) ; les gains externes décident de la vitesse du retour (de « jamais » à 1 à 2 s). **Sur le huit, les gains externes seuls ne suffisent pas** : à 100 / 15,
+  14 chocs sur 14 sont revenus avec la boucle interne contre 4 sur 14 sans, et l'écart avant le choc suivant est de 5,7 mm contre 14,9 mm. Les deux se complètent pour que la trace revienne sur la ligne **et** s'en écarte peu.
+- **Accord avec le jumeau** : les décomptes et les temps de retour sont **les mêmes** pour 7 essais sur 8 (cercle : 3 sur 10 à 2,9 s, 0 sur 10, 10 sur 10 à 1,1 s et à 1,9 s ; huit : 0 sur 14 deux fois, 14 sur 14 à 2,0 s) ; seul le huit sans boucle interne à 100 / 15 diffère légèrement
+  (4 sur 14 à 2,4 s contre 3 sur 14 à 2,2 s). À 100 / 15, l'écart avant le choc suivant est prévu à 1,1 mm près pour les quatre essais ; à 30 / 6, à 1 mm près pour deux essais (cercle avec FNTSM + observateur, huit sans boucle) et à 6 et 7 mm près pour les deux autres
+  (cercle sans boucle : 38,6 contre 44,5 ; huit avec FNTSM + observateur : 34,4 contre 27,1). Huit sans boucle interne à 100 / 15 : 24,7 / 51,9 mm au bandeau de RViz contre 24,9 / 52,8 mm pour le jumeau sur la même base (tout le suivi ;
+  26,6 mm sur la fenêtre à partir de 5 s de `analyse_campagne.py`).
+- **Limites.** Un seul essai par configuration : la dispersion entre essais n'est pas mesurée (les campagnes à 3 essais la donneront). Les écarts moyens de ce tableau (distance de la trace à la ligne, après 5 s) diffèrent un peu des erreurs loggées des tableaux
+  précédents (par exemple 22,3 contre 21,0 mm), qui mesurent l'écart au point de référence qui avance.
+
+**Campagne à 3 essais, cercle, `ky` = 100, `kφ` = 15 (`campagne_g100`, 03/12 : 24 essais, ni arrêt de sécurité ni `/odom` figé signalés).** Erreur de position loggée moyenne (mm ; moyenne ± écart-type sur 3 essais ; entre parenthèses le jumeau) :
+
+| Cas | Sans | FNTSM | Observateur seul | FNTSM + observateur |
+|---|---|---|---|---|
+| `chocs_moy` (+0,6 rad/s, 1 s) | 11,8 ± 0,3 (11,6) | 9,8 ± 3,2 (7,6) | 7,0 ± 0,4 (5,6) | **4,2 ± 0,2** (3,8) |
+| `chocs_fort` (+1,0 rad/s, 1 s) | 19,4 ± 0,3 (19,2) | 14,2 ± 0,5 (14,0) | 12,2 ± 0,2 (11,5) | **9,3 ± 0,2** (8,2) |
+
+Déviation de vitesse angulaire due à la perturbation (rad/s, moyenne des 3 essais ; sans / FNTSM / observateur seul / FNTSM + observateur) : `chocs_moy` +0,593 / +0,414 / +0,410 / **+0,288** (jumeau 0,597 / 0,393 / 0,355 / 0,238) ;
+`chocs_fort` +0,862 / +0,712 / +0,664 / **+0,568** (jumeau 0,902 / 0,693 / 0,661 / 0,505).
+- **L'ordre sans > FNTSM > observateur seul > FNTSM + observateur est confirmé sur le robot** pour l'erreur et pour la déviation de vitesse, dans les deux cas, et **il ne change pas** quand on corrige l'âge de la pose `/odom` (0, 40 ou 80 ms ; tableau de sensibilité de `analyse_campagne.py`).
+- **Chocs forts : toutes les différences sont significatives** (IC95 à 95 % excluant 0, 3 paires sur 3) : FNTSM + observateur contre sans, **−10,1 ± 1,2 mm (−52 %)** ; contre FNTSM seul, −4,9 ± 1,8 mm (−35 %) ; observateur seul contre sans, −37 % ; FNTSM seul contre sans, −27 %. Erreur corrigée de l'âge (40 ms) : 20,0 → 11,3 mm, soit −43 %.
+- **Chocs moyens** : FNTSM + observateur −65 % et observateur seul −41 % contre sans (significatifs) ; **FNTSM seul −17 %, non significatif** : un des trois essais, la **répétition 1** (bloc 1), est nettement plus haut (13,4 mm contre 8,5 et 7,5 pour les répétitions 3 et 2 ;
+  écart-type 3,2 mm), alors que le jumeau prévoit 7,6 mm (−35 %). Ce que `resume_essais.csv` montre de cet essai : déviation de vitesse **normale** (+0,397 rad/s contre +0,410 et +0,436), agitation **normale** (0,030, comme la répétition 2), aucun gel d'`/odom` ; l'écart vient donc de la **position** et non de la commande.
+  À titre de repère, la répétition 3 a un trou de 51 ms dans `/odom` (agitation de v 0,008 contre 0,003, de w 0,050 contre 0,030) sans effet visible sur l'erreur (8,5 mm). **Diagnostic choc par choc** (`analyse_retour.py`, écart de la trace à la ligne) : sur les 11 chocs de la répétition 1, **9 sont normaux** (pics de 14,0 à 17,7 mm, comme la répétition 2 : 16,5 à 17,7 mm ; retour sous 10 mm en 1,0 à 1,3 s) ;
+  les **chocs 5 et 6** (t = 21 s et 25 s) ont un pic de **53,4 mm** et l'écart est encore de 50 mm juste avant le choc 6 : un **événement isolé** entre environ 21 et 28 s (retour sous 10 mm en 2,0 s après le choc 6), pas un décalage de tout l'essai. Écart moyen après 5 s : 9,1 mm
+  (répétitions 2 et 3 : 7,1 et 7,3 mm). La répétition 1 n'est **pas écartée** des statistiques (écarter un essai après coup fausserait la comparaison) ; on la signale, avec la médiane (8,5 mm) à côté de la moyenne (9,8 mm).
+  **Recherche d'une anomalie de mesure dans les trois logs** (pas de temps, saut de position, de cap et de vitesse angulaire mesurée d'un pas à l'autre) : **rien de net** pour la répétition 1. Pas de trou d'horloge (pas de temps maximal 0,051 s), saut de position maximal 12,4 mm
+  (typique 5,2 mm ; répétitions 2 et 3 : 9,5 et 16,5 mm), saut de vitesse angulaire mesurée maximal 0,26 rad/s (comme la répétition 2 ; la répétition 3 va à 0,52). Seul indice : deux sauts de cap consécutifs de 0,083 et 0,079 rad à t = 24,75 et 24,85 s (typique 0,019 rad),
+  du même ordre que ceux d'essais normaux (0,062 rad pour la répétition 2, 0,103 rad pour la répétition 3, avec une erreur normale) : il ne suffit pas à expliquer un écart de 50 mm. **Événement ponctuel de cause non identifiée**, signalé comme tel.
+- **Jumeau** : les moyennes sont prévues à 1 à 2 % près pour `sans` (11,8 et 19,4 mm) et pour le FNTSM seul sur les chocs forts (14,2 mm) ; à 6 et 13 % près pour l'observateur seul et FNTSM + observateur sur les chocs forts ; à 11 et 25 % près pour ces deux configurations sur les chocs moyens ;
+  à 29 % près pour le FNTSM seul sur les chocs moyens (essai aberrant compris). Le robot réel est un peu moins bien que le jumeau avec l'observateur : il estime en moyenne +0,19 / +0,20 rad/s de perturbation (`chocs_moy` / `chocs_fort`) contre +0,22 / +0,24 sur le jumeau (83 à 86 %).
+- **Agitation de la commande** (rad/s par pas) plus élevée que sur le jumeau pour les configurations à boucle interne : FNTSM + observateur, `chocs_fort`, 0,060 ± 0,004 contre 0,045 (+33 %) ; `sans` 0,038 (jumeau 0,036) ; forte dispersion d'un essai à l'autre (`sans`, `chocs_fort` : 0,032 à 0,048).
+  Aucune oscillation visible dans RViz ; le prix de la boucle interne est une commande 1,6 à 2 fois plus agitée que sans (FNTSM + observateur : 0,060 contre 0,038 à `chocs_fort`, 0,047 contre 0,023 à `chocs_moy`).
+- **Limite** : 3 essais par cellule, donc des IC95 larges (loi de Student à 2 degrés de liberté) ; pas de vérité terrain au sol (`SOL=1` non utilisé), l'erreur de position loggée **sous-estime** l'erreur réelle (pose vieillie).
+
+**Campagne à 3 essais, huit, `ky` = 100, `kφ` = 15 (`campagne_g100_huit`, 03/12 : 24 essais, 2 huits de 62,8 s chacun).** Erreur de position loggée moyenne (mm ; moyenne ± écart-type sur 3 essais ; entre parenthèses le jumeau ;
+dernière ligne de chaque case : sans les quatre essais suspects décrits plus bas, 2 essais au lieu de 3) :
+
+| Cas | Sans | FNTSM | Observateur seul | FNTSM + observateur |
+|---|---|---|---|---|
+| `chocs_moy` | 16,9 ± 0,4 (16,8) | 11,1 ± 0,3 (10,6) | 8,4 ± 1,9 (6,3) ; *sans suspect : 7,3 ± 0,2* | **5,0 ± 0,4** (4,3) ; *4,7 ± 0,0* |
+| `chocs_fort` | 26,7 ± 0,5 (26,6) | 20,4 ± 0,4 (19,7) | 17,6 ± 0,8 (15,2) ; *17,1 ± 0,1* | **12,5 ± 0,5** (11,0) ; *12,6 ± 0,4* |
+
+Déviation de vitesse angulaire due à la perturbation (rad/s ; sans / FNTSM / observateur seul / FNTSM + observateur) : `chocs_moy` +0,420 / +0,369 / +0,344 / **+0,258** ; `chocs_fort` +0,770 / +0,685 / +0,638 / **+0,552**.
+- **L'ordre sans > FNTSM > observateur seul > FNTSM + observateur est confirmé sur le huit**, pour l'erreur et pour la déviation de vitesse, et il ne change pas avec l'âge supposé de la pose `/odom` (0, 40 ou 80 ms ; par exemple `chocs_moy` à 80 ms : 18,0 / 12,8 / 10,7 / 8,0 mm).
+- **FNTSM + observateur contre sans** : **−71 %** (`chocs_moy`) et **−53 %** (`chocs_fort`) sur l'erreur loggée ; contre le FNTSM seul, −55 % et −39 % ; toutes ces différences sont significatives (IC95 excluant 0, 3 paires sur 3). Sur la déviation de vitesse : −39 % et −28 % contre sans (significatif).
+- **Ce qui ne se distingue pas sur le huit** : l'observateur seul et le FNTSM seul (erreur : −25 % et −14 %, IC95 contenant 0) ; le FNTSM seul et sans sur la déviation de vitesse (−12 % et −11 %, IC95 contenant 0), alors que le FNTSM seul réduit l'erreur de position de 34 % et 23 %.
+- **Jumeau** : prévu à 0,6 % et 0,4 % près pour `sans`, à 4 à 5 % près pour le FNTSM seul, à 14 à 33 % près (sur les 3 essais ; 9 à 16 % sans les essais suspects) pour les configurations avec observateur : comme sur le cercle, le robot réel est un peu moins bon que le jumeau avec l'observateur
+  (perturbation estimée : +0,19 à +0,22 rad/s).
+- **Agitation de la commande** plus faible que sur le cercle : 0,016 / 0,023 / 0,025 / 0,033 rad/s par pas à `chocs_moy` et 0,023 / 0,031 / 0,032 / 0,045 à `chocs_fort` (mêmes configurations).
+
+**Incidents pendant la campagne du huit (à écrire dans le rapport).**
+- **Le robot s'est bloqué contre une chaise** à un moment non relevé, puis a été remis en place à la main. L'essai concerné n'est pas identifié avec certitude : s'il était en marche, le candidat est `chocs_moy` / observateur seul / bloc 2 (pic de 92 mm à t ≈ 22 s, contre 18,7 mm pour les deux autres) ;
+  si c'était entre deux essais (la pause entre les blocs 2 et 3 a duré 2 min 35 s au lieu de 17 s), il n'y a rien à corriger, car chaque essai ancre sa trajectoire sur la pose de départ du robot. **Leçon : dégager la zone libre de 1,2 × 1,2 m de tout meuble avant la campagne.**
+- **Trois coupures de `/odom`** de 0,45 à 0,85 s, suivies d'un saut de position de 44 à 63 mm en un pas (le maximum physique est de 10 à 12 mm) : `chocs_fort` / observateur seul / bloc 1 (0,85 s ; 63 mm), `chocs_fort` / FNTSM + observateur / bloc 2 (0,45 s ; 44 mm), `chocs_moy` / FNTSM + observateur / bloc 2 (0,55 s ; 46 mm).
+  Cause non établie ; l'essai `chocs_fort` / observateur seul / bloc 1 coïncide avec l'exécution de `analyse_retour.py` sur le même PC pendant la campagne (hypothèse non vérifiée). **Règle : ne rien lancer d'autre sur le PC pendant une campagne** (ni analyse, ni figure, ni enregistrement).
+- **Poses répétées dans quatre essais du bloc 3** (10 à 20 s de lignes de log avec la même pose) : **sans gravité**. Le nœud échantillonne à 20 Hz un `/odom` publié à 20 Hz (mesuré le 03/12 : 19,8 à 20,0 Hz, intervalles de 38 à 69 ms, `ros2 topic hz /odom`) ; selon la dérive de phase, il relit parfois le même message. Les erreurs de ces essais sont normales.
+- **Analyse de sensibilité** : sans les quatre essais suspects (`--exclure chocs_moy:dob:2,chocs_fort:dob:1,chocs_fort:fntsm_dob:2,chocs_moy:fntsm_dob:2`), les moyennes de cellule bougent de 1,1 mm au plus (observateur seul, `chocs_moy` : 8,4 → 7,3 mm ; les trois autres de 0,1 à 0,5 mm) et l'ordre des configurations ne change pas.
+  Les résultats principaux ci-dessus gardent **tous les essais** (aucune exclusion après coup sur le résultat) ; l'écart-type de l'observateur seul aux chocs moyens (1,9 mm) vient de l'essai à 92 mm.
+
 ### Étape 10 : perturbations physiques et mesure au sol  ⬜
 
 **But.** Jusqu'ici, toutes les perturbations sont **injectées par logiciel** sur la commande. Pour tester la
@@ -566,7 +1083,8 @@ plutôt que le supposer**.
 | `tapis` | bande de tapis ou de tapis de yoga d'environ 0,5 × 0,3 m posée en travers du cercle, **bords scotchés et biseautés** pour éviter l'accrochage d'une roue | frottement variable, risque de glissement, une fois par tour |
 | `seuil` | passe-câble ou règle plate de 3 à 5 mm, scotché en travers du cercle | choc physique, une fois par tour |
 | `poussee` | poussée **manuelle** au même repère à chaque tour (voir ci-dessous) | force latérale brève, **non mesurée** : résultat indicatif |
-| `souffle` | soufflerie (grande soufflante) fixe sur le côté du cercle, puissance réglée une fois, jet traversé une fois par tour | **force** sur le châssis ; voir ci-dessous : l'odométrie la voit mal |
+| `souffle` | soufflerie fixe sur le côté du cercle, puissance réglée une fois, jet traversé **une fois par tour** (3 passages en tout ; version initiale, gardée) | **force** sur le châssis ; voir ci-dessous : l'odométrie la voit mal |
+| `souffle_rafales` | **souffleur Makita 18 V (batterie 5,0 Ah) tenu à la main** ; 11 rafales de 1 s, une toutes les 4 s dès 5 s, **signalées par le nœud** (voir ci-dessous) | **force** sur le châssis, **répétée pendant tout le parcours** (demande de l'encadrant) ; l'odométrie la voit mal |
 
 Ne pas utiliser de pente : risque de chute du robot, câbles et sol à surveiller. Rester près du robot, main
 disponible pour le `Ctrl+C`.
@@ -607,6 +1125,32 @@ mais **sans vérité terrain il ne conclut rien** : prévoir la mesure au sol (`
   quelques centimètres ou menace de basculer ; protection auditive ; câble d'alimentation hors de la trajectoire ;
   personne dans l'axe du jet.
 - **Plan** : essai à blanc à faible puissance (1 essai), puis 3 répétitions × `sans`, `fntsm`, `fntsm_dob` au réglage retenu.
+
+**Cas `souffle_rafales` : souffleur Makita 18 V (batterie 5,0 Ah) tenu à la main, plusieurs rafales par parcours.**
+Choix du 03/12 : la perturbation physique est un grand souffleur à batterie Makita, et l'encadrant demande qu'elle soit appliquée
+**de nombreuses fois** au cours d'un parcours, pas une seule. Une personne tient donc le souffleur et souffle sur le robot à des
+instants **imposés par le nœud**, pour que chaque essai ait les mêmes rafales :
+- **Horaire** : `pert_cue:=true -p pert_t0:=5.0 -p pert_t1:=1000.0 -p pert_period:=4.0 -p pert_on:=1.0` (donné par `run_campagne.sh` pour le
+  cas `souffle_rafales`) : 11 rafales de 1 s, à 5 s, 9 s, … 45 s de suivi (**15** rafales, jusqu'à 61 s, sur le huit : `FORME=huit`, étape 9). En mode repère le nœud **n'applique rien** à la commande
+  (vérifié : log identique à celui d'un essai nominal) ; il écrit dans son terminal `SOUFFLER : rafale k` au début de chaque
+  rafale, et `rviz_suivi.py` allume l'anneau orange autour du robot et écrit `SOUFFLER_MAINTENANT`.
+- **Geste, à fixer et à noter** : une seule personne, toujours la même, debout sur un **repère au sol** hors du cercle ; buse
+  dirigée vers le robot, même distance et même angle à chaque rafale ; le souffleur n'est allumé que pendant la rafale ; même
+  réglage de vitesse (si le modèle en a plusieurs) et batterie chargée (le débit baisse avec la charge). **Noter la référence exacte du
+  modèle** (la fiche technique donne la vitesse et le débit d'air).
+- **Quantifier** : vitesse de l'air au niveau du robot (anémomètre) ou force sur le robot (peson, robot retenu à l'arrêt par un fil), à la
+  distance utilisée.
+- **Sécurité** : **deux personnes** (l'une souffle, l'autre garde la main sur le `Ctrl+C` du nœud) ; jamais la buse vers une personne ;
+  commencer à **faible vitesse** et augmenter par paliers ; arrêter si le robot glisse de plus de quelques centimètres ou menace de
+  basculer ; protection auditive ; rien de léger sur le parcours (le jet disperse papier et ruban).
+- **Mesure** : l'odométrie voit mal une force latérale (voir `souffle`) : `SOL=1` et, mieux, une vidéo du dessus. L'analyse (`analyse_campagne.py`)
+  donne l'erreur loggée et la déviation de vitesse **dans les rafales** ; à lire avec prudence.
+- **Essai à blanc réel (03/12, cercle, FNTSM + observateur, 100 / 15, personne ne souffle) : réussi.** Le nœud a signalé les 11 rafales (`SOUFFLER : rafale 1` … `11`, à 5, 9, … 45 s de suivi,
+  à ±0,1 s près) sans rien appliquer à la commande ; l'anneau orange et le texte s'affichent dans RViz ; `/odom` n'a pas gelé ; erreur moyenne 1,0 mm, max 19,3 mm. Ce maximum est le **démarrage** (le robot part de l'arrêt
+  alors que la référence avance déjà) : le jumeau donne 23 à 26 mm à t = 0,3 s et au plus 4,4 mm ensuite. Le nœud était lancé avec **toutes** les options (`$CERCLE2 $AVEC $BLANC`), sans le piège décrit plus haut.
+- **Plan** : un essai à blanc à faible vitesse **avec le souffleur** (distance et angle fixés), puis 3 répétitions × `sans`, `fntsm`, `fntsm_dob`. **Aux gains 100 / 15** (série de référence pour les perturbations répétées ; ne comparer qu'à gains égaux) :
+  `KY=100 KPHI=15 SOL=1 CASES="souffle_rafales" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 3 campagne_souffle` (9 essais).
+- **Rafales logicielles correspondantes** (même horaire, appliquées à la commande, pour comparer) : cas `chocs_w` et `rafales_w` (étape 9).
 
 **Mesure de vérité terrain, sans caméra** (3 tours exacts : le robot revient à son point de départ) :
 1. Avant le premier essai, **marquer au ruban adhésif** la position des deux roues au départ.
@@ -883,7 +1427,7 @@ vitesse linéaire λ = 0,015, γ = 5/3, ρ = 0,8, c1 = 0,138, c2 = 0,281 ; angul
 | Odométrie à partir des encodeurs, période de commande 0,01 s | `/odom` à 20 Hz, retard de la chaîne ≈ 0,15 s |
 | Gains externes `κx = 1,7`, `κy = 1,7`, `κφ = 1,5` | `kx = 1,7`, `ky = 30`, `kφ = 6` (retenus pour ce robot) |
 | Pas d'observateur (un travail à observateur y est cité comme voisin, réf. [17]) | observateur de perturbation ajouté (extension du projet) |
-| Perturbations : charge, choc | ajouts : biais, pertes de gain, tapis, seuil, soufflerie |
+| Perturbations : charge, choc | ajouts : biais, pertes de gain, tapis, seuil, souffleur Makita ; chocs et rafales **répétés** pendant le parcours |
 
 La comparaison au **NTSM** est le point central de l'article (convergence en temps fini plus rapide) ; elle manque ici.
 
@@ -902,7 +1446,7 @@ paramètre décimal.
 | `radius`, `v_ref` | 0,5 ; 0,15 | cercle (m, m/s) |
 | `a`, `W` | 0,7 ; 0,2 | huit (m, rad/s) |
 | `mode` | `hybrid` | `hybrid` (approche puis suivi) ou `article` |
-| `kx`, `ky`, `kphi` | 1,7 ; 1,7 ; 1,5 | gains de Kanayama (**utiliser `ky:=30.0 kphi:=6.0`**) |
+| `kx`, `ky`, `kphi` | 1,7 ; 1,7 ; 1,5 | gains de Kanayama (**utiliser `ky:=30.0 kphi:=6.0`**, gains d'origine ; `ky:=100.0 kphi:=15.0` pour le rattrapage rapide après des chocs répétés, étape 9) |
 | `vmax`, `wmax` | 0,22 ; 2,84 | bornes |
 | `v_roue_max`, `wheel_sep` | 0,20 ; 0,160 | saturation de roue et empattement |
 | `quant_mode` | `none` | `none`, `round` ou `sd` (**utiliser `sd`**) |
@@ -911,9 +1455,13 @@ paramètre décimal.
 | `k1`, `k2` / `k1v`, `k2v` | 5,0 ; 1,0 | gains de la boucle interne, axe angulaire / linéaire |
 | `corr_tau`, `dvd_tau` | 0,0 ; 0,15 | filtres de la boucle interne (s) : correction et dérivée de la consigne (**configuration retenue : 0,2 et 0,3**) |
 | `pert_t0`, `pert_t1` | 10,0 ; 25,0 | fenêtre de perturbation (s de suivi) |
-| `pert_w_bias`, `pert_v_bias` | 0,0 | biais (rad/s, m/s) ; bornés à ±0,3 et ±0,05 |
+| `pert_w_bias`, `pert_v_bias` | 0,0 | biais (rad/s, m/s) ; bornés à ±1,0 et ±0,05 (avant le 03/12 : ±0,3) ; une valeur hors limites est ramenée à la limite avec un avertissement |
 | `pert_w_gain`, `pert_v_gain` | 1,0 | facteur sur la commande ; borné à 0,5 … 1,5 |
+| `pert_period`, `pert_on` | 0,0 ; 0,0 | **rafales** : si `pert_period` > 0 (s), la perturbation n'agit que pendant `pert_on` s à `pert_t0`, `pert_t0 + pert_period`, `pert_t0 + 2 pert_period`, … jusqu'à `pert_t1` ; 0 = fenêtre continue (comportement historique) ; `pert_on` > 0 obligatoire quand `pert_period` > 0 (`pert_on` > `pert_period` est ramené à `pert_period`) |
+| `pert_cue` | `false` | `true` : l'horaire (`pert_t0`, `pert_t1`, `pert_period`, `pert_on`) est seulement **signalé** (terminal : `SOUFFLER : rafale k` ; anneau orange et `SOUFFLER_MAINTENANT` dans RViz) ; **rien n'est appliqué** à la commande : pour une perturbation physique faite à la main (souffleur, poussée) |
 | `log_extra` | `false` | ajoute les colonnes de vitesse au log |
+| `viz` | `false` | `true` : publie la configuration (`/tracking/config`) et l'état (`/tracking/state`) pour `live_view.py` ; sans effet sur la commande ni sur le log |
+| `wait_go` | `false` | `true` : le nœud construit la trajectoire, publie sa configuration puis **attend** un message `std_msgs/Empty` sur `/tracking/go` avant de commander (départ à la touche Entrée depuis `rviz_suivi.py --depart`) ; aucun effet si `false` |
 | `odom_timeout` | 1,0 | arrêt de sécurité (code de sortie 3) si le contenu de `/odom` ne change plus pendant ce temps en phase TRACK ; 0 = désactivé |
 | `rate` | 50,0 | cadence (**utiliser `rate:=20.0`**, comme les essais) |
 | `cmd_type` | `auto` | `auto`, `twist` ou `stamped` |
@@ -945,12 +1493,28 @@ vérité terrain.
 | Vitesse linéaire réelle 6 % trop basse en suivi, mais gain 0,997 aux échelons | le robot convertit la commande en **entier de centièmes tronqué vers zéro** (`int32(v·100)` ; v = 0,129 → 0,12) | `quant_mode:=sd` (le simulateur reproduit alors les essais) |
 | Cercle R = 0,3 m à 0,15 m/s : 66 mm | réserve de roue < 0,01 m/s (§5) | rester à `v_ref ≤ 0,12` sur R = 0,3 m |
 | Erreur de paramètre au lancement | entier donné pour un décimal | `rate:=20.0`, `pert_t0:=10.0` |
+| Le robot **bouge seul** pendant un essai « à blanc » (mode `pert_cue`) | le nœud a été lancé **avec les seules options de la perturbation** : tous les autres paramètres reprennent leur valeur par défaut, donc un cercle de rayon 0,5 m ancré sur l'odométrie, 60 s (`quant_mode` none, sans boucle interne) | **toujours la commande complète** (trajectoire, gains, durée) : seule la partie `pert_*` change d'un essai à l'autre. Le terminal l'indique : `trajectoire circle ancree en (0.30, 0.00, 90 deg)` et `quant_mode none` au lieu de `ancree en (-0.13, …)` et `quant_mode sd` |
 | Les nouveaux paramètres sont ignorés | anciens fichiers encore utilisés | `grep -c "InnerLoop" tracking_node.py` doit afficher ≥ 3 ; recopier les fichiers |
 | Vitesse `/odom` aberrante (pics à 125 rad/s, ±22 %) | bruit de l'odométrie du robot | moyenne glissante sur 3 points et rejet des pics (déjà dans le nœud) ; identifier sur les distances intégrées |
 | Erreur loggée ≈ 1 mm avec la boucle interne | la pose vue par le contrôleur est vieillie (≈ 40 ms supposés) | juger sur l'erreur sous perturbation et la colonne `effet` |
 | Erreur de suivi réelle ≈ 5 mm même avec la meilleure commande | plancher `v × âge de la pose` (0,12 m/s × 0,04 s) : l'âge de la pose `/odom` est supposé, pas mesuré | conclure sur la déviation de vitesse ; citer le tableau de sensibilité à l'âge ; mesurer l'âge (caméra) si possible |
 | L'erreur loggée baisse beaucoup plus que l'erreur réelle avec la boucle interne | la boucle interne réagit à une pose vieillie : elle réduit l'erreur **vue**, pas l'erreur réelle | comparer l'erreur corrigée de l'âge et la déviation de vitesse (`analyse_campagne.py`) |
 | Erreur de centaines de mm à partir d'un instant précis, pose et vitesses du log strictement constantes (13/11, `biais_w__sans__02`) | `/odom` n'est plus reçu (ou figé) : le nœud pilotait à l'aveugle | le chien de garde (`odom_timeout`) arrête le robot ; vérifier batterie > 11 V, `ros2 topic hz /odom`, redémarrer le robot si besoin |
+| `live_view.py --reel` reste sur « En attente du nœud de suivi » | le nœud n'est pas lancé avec `-p viz:=true`, ou les deux terminaux n'ont pas le même `ROS_DOMAIN_ID` | `source ~/projet_fntsm/env.sh` dans les deux ; `ros2 topic list` doit montrer `/tracking/config` et `/tracking/state` |
+| `live_view.py` : pas de fenêtre ou erreur de backend | aucun pilote graphique de Matplotlib (Tk, Qt) trouvé | `python3 -c "import tkinter"` ; sinon utiliser le rejeu en fichier (`--png`, `--gif`), qui n'a pas besoin d'écran |
+| `rviz_suivi.py` : « rviz2 introuvable » | RViz2 n'est pas installé (ou pas dans le terminal courant) | `which rviz2` ; `sudo apt install ros-humble-rviz2` (demander à l'encadrant) ; ou ouvrir RViz autrement avec `rviz2 -d suivi.rviz` et lancer le script avec `--sans-rviz` |
+| RViz s'ouvre mais la scène est vide (pas de trajectoire bleue) | le nœud n'est pas lancé avec `-p viz:=true`, ou les terminaux n'ont pas le même `ROS_DOMAIN_ID` | le terminal du script doit afficher « Trajectoire recue » ; `ros2 topic list` doit montrer `/tracking/config` et `/suivi/markers` ; dans RViz, Global Options → Fixed Frame = `map` |
+| RViz : rien ne s'affiche, ou erreur « Frame [map] does not exist » | la transformation fixe `map → odom` n'est pas arrivée, ou le Fixed Frame n'est pas `map` | `ros2 topic echo /tf_static --once` doit répondre ; Fixed Frame = `map` ; relancer `rviz_suivi.py` |
+| « Modele du robot : formes simples (URDF … introuvable) » au lancement, et un robot « lambda » (bloc et deux cylindres) | version 1 du script : message trompeur ; l'URDF existait, mais ses liens s'appellent `${namespace}base_link`… (modèle complété par le bringup) et le script cherchait `base_footprint` : zéro pièce (cause trouvée avec `--diag-modele`, 03/12) | corrigé (substitution de `${namespace}`) ; `python3 rviz_suivi.py --diag-modele` montre ce qui est lu ; en temps réel, RobotModel affiche le vrai TurtleBot |
+| RViz : « Global Status: Error » ou RobotModel en rouge avant le lancement du nœud ; robot blanc au centre | le repère `map` n'existait pas tant que le nœud n'avait pas publié sa configuration ; noms de liens `${namespace}…` sans TF correspondante | corrigé : TF identité dès le lancement de `rviz_suivi.py`, noms de liens nettoyés |
+| Deux robots superposés (bloc gris + TurtleBot) | l'espace de noms `robot` de « Suivi » (marqueurs) et RobotModel sont tous deux affichés | décocher `robot` dans Displays ▸ Suivi ▸ Namespaces ; en temps réel la version actuelle ne dessine plus de marqueurs de robot |
+| Le lidar (tourelle ronde) est visible sur le robot | RobotModel utilise le `/robot_description` du robot, lidar compris ; le réglage `base_scan` du fichier de configuration ne l'a pas masqué | version actuelle : description sans lidar publiée par `rviz_suivi.py` (message « lidar retire » au lancement) ; sinon décocher `base_scan` à la main dans RobotModel ▸ Links |
+| Les mots des textes sont séparés de plusieurs lettres (le point médian `·` n'apparaît pas) | RViz2 laisse un trou à la place d'une espace et n'affiche que les caractères ASCII ordinaires de sa police | version 4 : textes en ASCII pur, espaces remplacées par `_`, ponctuation collée (`t=5,7s`) ; si `_` ne convient pas : `--espace .` ou `--espace -` ; `--taille-texte 0.8` pour réduire ; `--texte-accents`, `--espace " "` pour revenir en arrière |
+| Les traits sont trop fins ou trop épais dans RViz | épaisseurs par défaut de la version 5 : bande 18 mm, trace 7 mm, arène 8 mm (version 4 : 26, 10 et 12 mm, jugée encore trop épaisse le 03/12) | `--largeur 0.026 --largeur-trace 0.010` (plus épais, comme la version 4) ou `--largeur 0.014 --largeur-trace 0.005` (plus fin) ; trace plus large que la bande = elle la recouvre |
+| La trajectoire est là mais le robot n'apparaît pas, ou apparaît sans maillage ; `rviz2.log` : « Could not load resource » ou « package://… » | RViz ne retrouve pas les maillages de `turtlebot3_description` (environnement ROS différent dans le terminal de RViz) | lancer `rviz_suivi.py` depuis un terminal où `ros2 pkg prefix turtlebot3_description` répond ; lire `rviz2.log` (écrit dans le dossier courant) ; envoyer ces lignes |
+| Le robot roule mais la trace rouge ne se dessine pas | les états `/tracking/state` n'arrivent pas, ou le robot ne dépasse pas 3 mm entre deux messages | `ros2 topic hz /tracking/state` (≈ 20 Hz) ; la ligne d'état au-dessus de la scène doit changer |
+| « DEPART REFUSE : personne n'ecoute /tracking/go » | le nœud n'a pas `wait_go:=true`, ou la découverte DDS n'est pas finie, ou le domaine diffère | vérifier la commande du nœud (`-p viz:=true -p wait_go:=true`) ; attendre quelques secondes et rappuyer sur Entrée |
+| « Entree sans effet : le noeud n'attend pas de signal » | `--depart` est donné mais le nœud n'a pas `wait_go:=true` : il est déjà parti | relancer le nœud avec `-p wait_go:=true` |
 | Fermeture de 3 tours lue sur le log < mesure au sol | le log s'arrête au dernier ordre, le robot avance encore de ≈ 1,5 cm | `odom_sol.py … --ros` lit la pose après l'arrêt |
 
 ---
@@ -965,6 +1529,7 @@ vérité terrain.
   ```
 - Ne jamais lancer deux nœuds de commande en même temps.
 - **Chien de garde** : si `/odom` ne change plus pendant 1 s en phase TRACK (`odom_timeout`), le nœud arrête le robot et sort avec le code 3. Il ne remplace pas la main sur Ctrl+C.
+- **RViz** : `rviz_suivi.py` ne commande rien (ni `/cmd_vel`, ni vitesse) : il publie des marqueurs (`/suivi/markers`), la transformation fixe `map → odom` (`/tf_static`) et, seulement avec `--depart`, `/tracking/go`. Il n'y a **aucun robot simulé** dans le domaine 47 : ne pas en ajouter (Gazebo, `turtlebot3_gazebo`…), car il commanderait le vrai robot via `/cmd_vel` ; si on en veut un, prendre un autre domaine (par exemple 48). `live_view.py` et `viz:=true` ne publient aucune commande.
 - Les perturbations sont bornées dans le nœud ; ne pas augmenter ces bornes sans en discuter.
 - Ne rien modifier hors de `~/projet_fntsm` (pas de `.bashrc`, pas de `~/turtlebot3_ws`).
 
@@ -988,7 +1553,23 @@ vérité terrain.
 | 17/11 | Phase 1 : blocs 2 (fin), 3 et 4 |
 | 19/11 | Phase 1 terminée (bloc 5) : 60 essais, 5 répétitions par (cas, configuration) ; analyse : l'observateur annule la déviation de vitesse (−95 à −98 % contre FNTSM) ; agitation de w : + 0,001 à + 0,0035 rad/s par pas avec l'observateur |
 | 19/11 | Cause des deux essais aberrants : robot soulevé à la main (déclaré) ; essais refaits, 60 essais propres ; ajout du **chien de garde sur `/odom`** (`odom_timeout`), `run_campagne.sh` (dossier `incidents/`, arrêt sur incident), `analyse_campagne.py` (médiane, signalement, `--exclure`) |
-| | **À faire** : ablation et choc court (étape 9), perturbations physiques (étape 10), puis rapport |
+| 19/11 | **Visualisation et jumeau numérique** (`live_view.py`, `jumeau.py`, paramètre `viz` du nœud) : carte avec trajectoire qui change de couleur, perturbation marquée, robot réel et jumeau au même instant, rejeu, PNG, GIF ; le jumeau reproduit les 12 cases de la phase 1 à 1 mm près ; **non essayé** sur le PC du laboratoire ni sur le robot |
+| 19/11 | Demande : affichage **dans Gazebo** plutôt que dans une fenêtre. Gazebo 11 présent sur CO-ROBOT09 (`gzserver 11.10.2`, `gazebo_ros`, `gazebo_msgs`), `turtlebot3_gazebo` absent. `gazebo_viz.py` et `lancer_gazebo.sh` : scène d'affichage (aucun robot piloté), testés hors Gazebo ; **abandonnés le 27/11** (voir plus bas) |
+| 19/11 | Précision de la demande : le **TurtleBot doit se déplacer dans Gazebo en même temps que le robot réel**, sur un parcours défini au départ et coloré **seulement** au passage du robot, en temps réel. `gazebo_viz.py` refait : TurtleBot3 simulé par la physique de Gazebo (plugin `diff_drive`, espace de noms `/sim`), piloté par le même `tracking_node.py` (sous-processus, topics remappés), robot réel recopié en direct, parcours à deux voies, départ commun à la touche Entrée (`wait_go:=true` + `/tracking/go`), vérification de sécurité avant le départ ; testé hors Gazebo (4 scénarios) ; **abandonné le 27/11** (voir plus bas) |
+| 27/11 | **Changement de demande** : pas de robot simulé ni de Gazebo ; il faut **RViz**, avec le **TurtleBot3 Burger réel** (sans lidar), la **trajectoire en bleu** définie au lancement du nœud réel, et une **trace rouge** dessinée derrière le robot pendant qu'il roule. `gazebo_viz.py`, `lancer_gazebo.sh` et leurs SDF sont **abandonnés** (jamais vus à l'écran) ; **`rviz_suivi.py`** les remplace (testé hors RViz : faux ROS + messages réels du nœud ; **à essayer sur le PC** : rendu RViz2, maillages) |
+| 03/12 | **Premier essai de `rviz_suivi.py` sur le PC** : RViz, arène, cercle bleu, TurtleBot réel (RobotModel) au bon endroit ; `/tracking/go` reçu par le nœud réel. Défauts vus : lidar visible, robot « lambda » (URDF non lu), textes à espaces démesurées. Cause du robot « lambda » trouvée avec `--diag-modele` : noms de liens `${namespace}…`. Corrigés (RobotModel sans lidar en temps réel, lecture d'URDF, `--diag-modele`, textes), puis rendu retravaillé (bande bleue à halo et pointillés, trace rouge à liseré et dégradé, damier départ/arrivée, flèches de sens, sol clair, compteur de tours, fin d'essai `TERMINE`) ; testés hors RViz ; **à reconfirmer sur le PC** |
+| 03/12 | **Essais d'un tour sur le robot (version 3)** : lidar absent, trace rouge derrière le robot, perturbation affichée, `TERMINE` à la fin du tour, robot arrêté sur le damier. Demande : traits plus fins, rendu plus net. **Version 4** : bande bleue 26 mm, trace rouge 10 mm dessinée dans la bande, arène 12 mm, chevrons fins, damier réduit, étiquette sur un mât, anneau orange, textes en ASCII sans espace (`_`) sur le sol de l'arène ; testés hors RViz ; **à confirmer dans RViz** |
+| 03/12 | **Version 4 vue sur le PC** : textes en `_` lisibles, bande bleue + trace rouge nets, robot arrêté sur le damier ; traits à affiner encore. **Nouvelles consignes** : (1) traits encore plus fins (**version 5** : bande 18 mm, trace 7 mm, arène 8 mm) ; (2) perturbation physique = **souffleur Makita 18 V 5,0 Ah** tenu à la main ; (3) l'encadrant : les perturbations doivent être appliquées **plusieurs fois au cours d'un parcours**, pas une seule. Ajouts : **rafales** (`pert_period`, `pert_on` : `tracking_core.py`, `tracking_node.py`), **mode repère** `pert_cue` (horaire signalé, rien d'appliqué : pour le souffleur), cas `chocs_w`, `rafales_w`, `souffle_rafales` (`run_campagne.sh`, `jumeau.py`, `analyse_campagne.py`, `inner_loop_robot_sim.py`), affichage des rafales (`live_view.py`, `rviz_suivi.py`) ; valeurs par défaut inchangées (logs identiques) ; **testé hors robot seulement** |
+| 03/12 | **Nouvelle demande : tester aussi le huit**, pas seulement le cercle, pour les rafales et le souffleur. Ajouts : `FORME=huit` dans `run_campagne.sh` (2 huits de 62,8 s, `forme.txt` par dossier, refus de mélanger les formes), forme `cas:config:huit` dans `jumeau.py`, `rviz_suivi.py`, `live_view.py`, compteur `huit 1/2` dans RViz, analyse inchangée (affiche la forme) ; le nœud n'a pas changé. Testé hors robot : 36 essais du jumeau sur le huit, RViz en prévisualisation (15 pions, trace à moins de 7 mm de la trajectoire) |
+| 03/12 | **Premiers essais réels des rafales** (cercle et huit, FNTSM + observateur, RViz v5) : le rendu est bon (traits fins, 11 puis 15 pions, compteur `huit_2/2`, robot et trace synchrones), les nœuds se terminent normalement ; erreur moyenne 3,8 mm (cercle) et 2,5 mm (huit), pic 23,6 et 22,2 mm. **Constat : la perturbation (+0,3 rad/s, 0,4 s) est trop légère, on ne la voit pas** ; limite du nœud portée à ±1,0 rad/s (avertissement si dépassée), cas `chocs_moy` (+0,6) et `chocs_fort` (+1,0 rad/s pendant 1 s) ; piège noté : un essai « à blanc » lancé sans les paramètres de base fait rouler le robot sur le parcours par défaut |
+| 03/12 | **Essais réels des chocs forts** (cercle et huit, RViz) : la perturbation est maintenant bien visible (moyenne 44 mm sans boucle, 21 mm avec FNTSM + observateur, cercle ; 76 et 37 mm, huit), le jumeau prévoit les moyennes à 6 à 20 % près. **Remarque de l'encadrant : le robot ne retrouve pas sa trajectoire entre deux chocs**, même avec FNTSM. Cause : la boucle externe (`ky` = 30, `kφ` = 6) a une constante de temps de 2,8 s à 0,12 m/s. Remède étudié sur le jumeau : `ky` = 100, `kφ` = 15 (retour < 10 mm en 1,1 s, écart 0,5 s avant le choc suivant 1,3 mm avec FNTSM + observateur) ; `KY` / `KPHI` dans `run_campagne.sh` (`gains.txt`), **à essayer sur le robot** ; un 6ᵉ essai (mode repère, souffleur à blanc) arrêté à 12 s par l'arrêt de sécurité (`/odom` figé) |
+| 03/12 | **Essais réels à `ky` = 100, `kφ` = 15** (cercle sans boucle et avec FNTSM + observateur, huit avec FNTSM + observateur, `chocs_fort`) : erreur moyenne 17,7 / 8,2 / 11,2 mm contre 44,4 / 21,0 / 37,1 mm à 30 / 6, soit 2,5 à 3,3 fois moins ; la trace reste bien plus près de la ligne dans RViz ; **le jumeau avait prévu les valeurs** (8,2 / 23,1 ; 19,2 / 45,7 ; 11,0 / 25,2). Ajout de `analyse_retour.py` (pic, écart avant le choc suivant, temps de retour sous 10 mm, figure) |
+| 03/12 | **`analyse_retour.py` sur les logs réels** (`chocs_fort`) : 0,5 s avant le choc suivant, la trace est à 14 mm (cercle) et 34 mm (huit) de la ligne avec FNTSM + observateur à 30 / 6, et à 39 et 74 mm sans boucle interne ; **à 100 / 15 : 0,4 mm (cercle, FNTSM + observateur), 2,7 mm (cercle, sans boucle), 5,7 mm (huit, FNTSM + observateur), mais 14,9 mm (huit, sans boucle interne)**. Le jumeau l'avait prévu (1,1 ; 2,2 ; 4,6 ; 15,2 mm). La boucle interne divise le pic par 2, les gains externes décident du retour ; **sur le huit les gains externes seuls ne suffisent pas** |
+| 03/12 | **Huit sans boucle interne à 100 / 15** (réel) : 24,7 / 51,9 mm contre 76,1 / 136,4 mm à 30 / 6 (÷ 3,1), jumeau 24,9 / 52,8 mm (même base). **Essai à blanc du souffleur (`pert_cue`) réussi** : 11 rafales signalées, rien appliqué, pas de gel de `/odom`, erreur moyenne 1,0 mm (max 19,3 mm au démarrage, jumeau 23 à 26 mm) |
+| 03/12 | **Défaut corrigé dans `analyse_retour.py`** : la première version comptait comme « retour » le premier passage sous 10 mm, donc une trace qui **traverse** la ligne en s'en éloignant (huit, 30 / 6 : retour « en 1,4 à 1,9 s » alors que l'écart restait de 80 mm). Un retour est maintenant : l'écart repasse sous le seuil **et y reste** jusqu'au choc suivant. Effet sur le jumeau : cercle avec FNTSM + observateur à 30 / 6, 3 à 6 chocs revenus sur 10 (au lieu de 6) ; huit à 30 / 6, 0 sur 14 (au lieu de 3) ; cas à 100 / 15 inchangés (cercle 10 sur 10, huit avec FNTSM + observateur 14 sur 14, huit sans boucle 3 sur 14). **Relancé sur les logs réels** : cercle FNTSM + observateur 3 sur 10 à 30 / 6 et 10 sur 10 à 100 / 15 (1,1 s) ; cercle sans boucle 0 sur 10 puis 10 sur 10 (1,9 s) ; huit FNTSM + observateur 0 sur 14 puis **14 sur 14** (2,0 s) ; huit sans boucle 0 sur 14 puis 4 sur 14 (2,4 s). Le jumeau donne les mêmes décomptes sauf un (3 sur 14) |
+| 03/12 | **Campagne `campagne_g100` (cercle, `ky` = 100, `kφ` = 15, 24 essais)** : erreur loggée à `chocs_fort` 19,4 / 14,2 / 12,2 / **9,3 mm** (sans / FNTSM / observateur seul / FNTSM + observateur), jumeau 19,2 / 14,0 / 11,5 / 8,2 ; à `chocs_moy` 11,8 / 9,8 / 7,0 / **4,2 mm** ; ordre confirmé et indépendant de l'âge supposé de la pose ; chocs forts : toutes les différences significatives, FNTSM + observateur −52 % contre sans ; un essai `chocs_moy`/FNTSM seul à 13,4 mm (à examiner) ; agitation +33 % par rapport au jumeau |
+| 03/12 | **Campagne `campagne_g100_huit` (huit, `ky` = 100, `kφ` = 15, 24 essais)** : erreur loggée à `chocs_fort` 26,7 / 20,4 / 17,6 / **12,5 mm** (sans / FNTSM / observateur seul / FNTSM + observateur), jumeau 26,6 / 19,7 / 15,2 / 11,0 ; à `chocs_moy` 16,9 / 11,1 / 8,4 / **5,0 mm** ; ordre confirmé et indépendant de l'âge supposé ; FNTSM + observateur −71 % et −53 % contre sans. Incidents : robot bloqué contre une chaise (essai non identifié), 3 coupures de `/odom` de 0,45 à 0,85 s ; analyse de sensibilité sans les 4 essais suspects : moyennes déplacées de 1,1 mm au plus, ordre inchangé |
+| | **À faire** : éventuellement 3 répétitions de la seule cellule `chocs_moy`/FNTSM seul (essai à 13,4 mm dû à un événement isolé non expliqué, étudié le 03/12), l'ablation et le choc court (2a, 2b), les campagnes 2c à 2e aux gains d'origine si le temps le permet (la série de référence pour les chocs répétés est maintenant 2f, à 100 / 15), puis les perturbations physiques dont le souffleur (étape 10, aux gains 100 / 15, zone dégagée de tout meuble, rien d'autre sur le PC pendant les essais), puis le rapport |
 
 ---
 

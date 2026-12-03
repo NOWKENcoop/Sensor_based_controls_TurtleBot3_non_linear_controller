@@ -1,0 +1,121 @@
+forme du parcours : huit
+gains de la boucle externe : ky=100.0 kphi=15.0
+24 essais lus dans campagne_g100_huit ; repetitions par (cas, config) : chocs_fort/dob=3, chocs_fort/fntsm=3, chocs_fort/fntsm_dob=3, chocs_fort/sans=3, chocs_moy/dob=3, chocs_moy/fntsm=3, chocs_moy/fntsm_dob=3, chocs_moy/sans=3
+  chocs_moy: chocs PLUS FORTS de +0,6 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)
+  chocs_fort: chocs FORTS de +1,0 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)
+
+ERREUR DE POSITION LOGGEE (mm) - pose /odom vieillie, sous-estime l'erreur reelle
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy sans        3      16,9        0,4        1,0     16,6     17,4     16,8
+chocs_moy fntsm       3      11,1        0,3        0,8     10,8     11,5     11,1
+chocs_moy dob         3       8,4        1,9        4,7      7,1     10,6      7,4
+chocs_moy fntsm_dob   3       5,0        0,4        0,9      4,7      5,4      4,8
+chocs_fort sans        3      26,7        0,5        1,1     26,4     27,2     26,4
+chocs_fort fntsm       3      20,4        0,4        0,9     20,0     20,7     20,5
+chocs_fort dob         3      17,6        0,8        2,1     17,0     18,5     17,2
+chocs_fort fntsm_dob   3      12,5        0,5        1,1     12,1     13,0     12,3
+
+ERREUR DE POSITION CORRIGEE de l'age (age suppose 40 ms), mm
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy sans        3      17,1        0,5        1,2     16,7     17,7     17,1
+chocs_moy fntsm       3      11,6        0,3        0,8     11,3     11,9     11,6
+chocs_moy dob         3       9,0        1,8        4,5      7,9     11,1      8,1
+chocs_moy fntsm_dob   3       5,9        0,2        0,6      5,8      6,2      5,8
+chocs_fort sans        3      26,7        0,4        1,1     26,4     27,3     26,5
+chocs_fort fntsm       3      20,6        0,3        0,9     20,2     20,8     20,7
+chocs_fort dob         3      17,8        0,8        2,1     17,3     18,8     17,3
+chocs_fort fntsm_dob   3      12,9        0,4        1,0     12,5     13,3     12,8
+
+DEVIATION DE VITESSE due a la perturbation (rad/s pour w, m/s pour v) - independante de l'age
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy sans        3    +0,420      0,028      0,070   +0,388   +0,438   +0,436
+chocs_moy fntsm       3    +0,369      0,002      0,005   +0,367   +0,371   +0,369
+chocs_moy dob         3    +0,344      0,016      0,040   +0,330   +0,361   +0,342
+chocs_moy fntsm_dob   3    +0,258      0,012      0,029   +0,249   +0,271   +0,253
+chocs_fort sans        3    +0,770      0,030      0,074   +0,749   +0,804   +0,758
+chocs_fort fntsm       3    +0,685      0,010      0,025   +0,673   +0,692   +0,689
+chocs_fort dob         3    +0,638      0,033      0,082   +0,600   +0,660   +0,653
+chocs_fort fntsm_dob   3    +0,552      0,011      0,026   +0,540   +0,560   +0,555
+
+AGITATION de la commande w (rad/s par pas)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy sans        3    0,0160     0,0008     0,0020   0,0155   0,0169   0,0156
+chocs_moy fntsm       3    0,0225     0,0012     0,0029   0,0216   0,0238   0,0221
+chocs_moy dob         3    0,0251     0,0022     0,0054   0,0237   0,0276   0,0239
+chocs_moy fntsm_dob   3    0,0331     0,0026     0,0065   0,0307   0,0359   0,0328
+chocs_fort sans        3    0,0228     0,0004     0,0011   0,0223   0,0231   0,0231
+chocs_fort fntsm       3    0,0312     0,0028     0,0069   0,0293   0,0344   0,0298
+chocs_fort dob         3    0,0320     0,0032     0,0079   0,0299   0,0356   0,0304
+chocs_fort fntsm_dob   3    0,0452     0,0040     0,0098   0,0407   0,0482   0,0467
+
+PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre de l'effet ; biais injecte : +0,06 rad/s pour biais_w, +0,3 chocs_w, +0,1 rafales_w, +0,6 chocs_moy, +1,0 chocs_fort)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy dob         3    +0,191      0,006      0,015   +0,184   +0,195   +0,193
+chocs_moy fntsm_dob   3    +0,200      0,009      0,021   +0,190   +0,205   +0,205
+chocs_fort dob         3    +0,205      0,016      0,040   +0,186   +0,215   +0,212
+chocs_fort fntsm_dob   3    +0,215      0,001      0,003   +0,214   +0,216   +0,214
+
+ECART DE FERMETURE ODOMETRIQUE (mm, 3 tours : depart -> arret)
+cas       config      n   moyenne ecart-type IC95 (+/-)      min      max  mediane
+chocs_moy sans        3      34,7        2,1        5,1     32,4     36,0     35,9
+chocs_moy fntsm       3      29,4        3,0        7,5     25,9     31,4     30,8
+chocs_moy dob         3      27,9        1,5        3,7     26,2     28,8     28,7
+chocs_moy fntsm_dob   3      26,8        3,4        8,4     22,9     29,3     28,1
+chocs_fort sans        3      44,7        0,5        1,4     44,1     45,1     45,0
+chocs_fort fntsm       3      41,1        4,0       10,0     36,9     44,9     41,3
+chocs_fort dob         3      33,5        1,4        3,5     32,1     35,0     33,3
+chocs_fort fntsm_dob   3      29,2        3,5        8,7     25,4     32,3     30,1
+
+COMPARAISONS PAR PAIRES - erreur loggee (mm)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+chocs_moy fntsm - sans                3      -5,8        1,5     -34 %    3/3     oui
+chocs_moy fntsm_dob - sans            3     -12,0        1,8     -71 %    3/3     oui
+chocs_moy dob - sans                  3      -8,6        5,4     -51 %    3/3     oui
+chocs_moy fntsm_dob - fntsm           3      -6,2        0,5     -55 %    3/3     oui
+chocs_moy dob - fntsm                 3      -2,7        4,0     -25 %    3/3     non
+chocs_fort fntsm - sans                3      -6,2        0,9     -23 %    3/3     oui
+chocs_fort fntsm_dob - sans            3     -14,2        2,1     -53 %    3/3     oui
+chocs_fort dob - sans                  3      -9,1        2,8     -34 %    3/3     oui
+chocs_fort fntsm_dob - fntsm           3      -8,0        1,4     -39 %    3/3     oui
+chocs_fort dob - fntsm                 3      -2,9        3,0     -14 %    3/3     non
+
+COMPARAISONS PAR PAIRES - erreur corrigee de l'age (mm)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+chocs_moy fntsm - sans                3      -5,6        1,7     -32 %    3/3     oui
+chocs_moy fntsm_dob - sans            3     -11,2        1,7     -65 %    3/3     oui
+chocs_moy dob - sans                  3      -8,1        5,4     -47 %    3/3     oui
+chocs_moy fntsm_dob - fntsm           3      -5,6        0,4     -49 %    3/3     oui
+chocs_moy dob - fntsm                 3      -2,6        3,8     -22 %    3/3     non
+chocs_fort fntsm - sans                3      -6,2        0,9     -23 %    3/3     oui
+chocs_fort fntsm_dob - sans            3     -13,9        2,1     -52 %    3/3     oui
+chocs_fort dob - sans                  3      -9,0        2,8     -34 %    3/3     oui
+chocs_fort fntsm_dob - fntsm           3      -7,7        1,4     -37 %    3/3     oui
+chocs_fort dob - fntsm                 3      -2,8        3,0     -14 %    3/3     non
+
+COMPARAISONS PAR PAIRES - amplitude de la deviation de vitesse (|effet|, plus petit = meilleur)
+cas       comparaison            paires  diff moy IC95 (+/-) variation  meilleur  IC exclut 0
+chocs_moy fntsm - sans                3    -0,051      0,075     -12 %    3/3     non
+chocs_moy fntsm_dob - sans            3    -0,163      0,099     -39 %    3/3     oui
+chocs_moy dob - sans                  3    -0,076      0,044     -18 %    3/3     oui
+chocs_moy fntsm_dob - fntsm           3    -0,111      0,025     -30 %    3/3     oui
+chocs_moy dob - fntsm                 3    -0,025      0,045      -7 %    3/3     non
+chocs_fort fntsm - sans                3    -0,086      0,099     -11 %    3/3     non
+chocs_fort fntsm_dob - sans            3    -0,219      0,075     -28 %    3/3     oui
+chocs_fort dob - sans                  3    -0,133      0,075     -17 %    3/3     oui
+chocs_fort fntsm_dob - fntsm           3    -0,133      0,040     -19 %    3/3     oui
+chocs_fort dob - fntsm                 3    -0,047      0,097      -7 %    3/3     non
+
+SENSIBILITE DE L'ERREUR CORRIGEE A L'AGE SUPPOSE DE LA POSE /odom (mm, moyenne des essais)
+cas       config       age 0 ms  age 40 ms  age 80 ms
+chocs_moy sans             16,9       17,1       18,0
+chocs_moy fntsm            11,1       11,6       12,8
+chocs_moy dob               8,4        9,0       10,7
+chocs_moy fntsm_dob         5,0        5,9        8,0
+chocs_fort sans             26,7       26,7       27,2
+chocs_fort fntsm            20,4       20,6       21,3
+chocs_fort dob              17,6       17,8       18,6
+chocs_fort fntsm_dob        12,5       12,9       14,0
+(age 0 = erreur loggee ; l'age reel n'est pas mesure : si l'ordre des configurations change avec l'age,
+ la conclusion sur l'erreur de position est fragile et seule la deviation de vitesse est probante)
+
+fichier : campagne_g100_huit/resume_essais.csv

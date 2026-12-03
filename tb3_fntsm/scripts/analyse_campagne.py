@@ -3,7 +3,8 @@
 analyse_campagne.py - statistiques d'une campagne d'essais repetes (voir run_campagne.sh).
 
 Entree : un dossier de logs nommes  <cas>__<config>__<rep>.csv   (ex. gain_w__fntsm_dob__03.csv)
-  cas    : nominal | biais_w | gain_w | gain_v | choc_w
+  cas    : nominal | biais_w | gain_w | gain_v | choc_w | choc_w02 | chocs_w | rafales_w | charge | tapis | seuil | souffle | poussee
+           | souffle_rafales   (chocs_w, rafales_w : perturbation REPETEE, 11 chocs / 9 rafales ; l'effet est mesure dans les rafales seulement)
   config : sans | ff | fntsm | dob | fntsm_dob          (parametre inner_loop du noeud, sans = none)
   rep    : numero du bloc (les configurations d'un meme bloc sont comparees par paires)
 Chaque log doit avoir les colonnes supplementaires (log_extra:=true) : v_meas, w_meas, vd, wd.
@@ -14,6 +15,8 @@ Metriques par essai (phase TRACK, temps compte depuis l'engagement ; fenetre de 
   err_c  : meme erreur, la pose etant avancee de  age x v_meas  le long du cap (age suppose, --age, 0,04 s par
            defaut). Valide sur simulation (verite connue) : 6,7 / 4,9 mm contre 6,6 / 4,8 mm reels. Tres sensible
            a l'age suppose -> le tableau de sensibilite (--ages) est a citer avec elle.
+  effet  : (cas physiques charge/tapis/seuil/souffle : pas de reference avant la perturbation, donc l'effet
+           contient l'ecart nominal du modele, p. ex. -0,02 rad/s ; comparer a la ligne nominal)
   effet  : deviation de VITESSE due a la perturbation = moyenne(mesure - consigne Kanayama) dans la fenetre moins
            cette meme moyenne avant la fenetre (axe w pour biais_w / gain_w / choc_w, axe v pour gain_v).
            Independante de l'age de la pose /odom.
@@ -30,8 +33,13 @@ configuration est meilleure. Aucune p-valeur : avec 3 a 5 repetitions, l'IC et l
 honnetes. "IC exclut 0" = l'effet est distinguable du hasard a 95 % ; ce n'est PAS une preuve de causalite
 (un seul robot, un seul sol, une seule session).
 
+Essais suspects : signales automatiquement en tete (/odom fige, ou erreur > 2,5 x la mediane de ses repetitions), jamais
+exclus d'office. --exclure cas:config:bloc,... les retire des tableaux et affiche l'effet de l'exclusion (avec / sans) ;
+la cause doit etre documentee. Le resume_essais.csv contient TOUS les essais (colonnes gel et exclu).
+
 Usage :  python3 analyse_campagne.py campagne/
          python3 analyse_campagne.py campagne/ --age 0.04 --ages 0,0.04,0.08 --fig docs/figures/fig_campagne
+         python3 analyse_campagne.py campagne/ --exclure biais_w:sans:2,gain_v:sans:2
 """
 import argparse
 import csv
@@ -48,7 +56,17 @@ CASES = {   # nom : (t0, t1 de la fenetre de mesure [s de suivi], axe de l'effet
     "gain_v": (10.0, None, "v", (10.0, None), "gain lineaire x0,8 a partir de 10 s"),
     "choc_w": (15.0, 25.0, "w", (15.0, 15.6), "choc +0,3 rad/s sur w pendant 0,6 s a 15 s (erreur sur 15-25 s)"),
     # perturbations PHYSIQUES (etape 10) : aucune perturbation logicielle ; effet = deficit moyen de vitesse lineaire
+    "choc_w02": (15.0, 25.0, "w", (15.0, 15.2), "choc +0,3 rad/s sur w pendant 0,2 s a 15 s, duree de l'article (erreur sur 15-25 s)"),
+    # perturbations REPETEES (a partir de 5 s) : erreur sur toute la fenetre, effet sur les seules rafales
+    # fenetre de l'effet = ("rafales", t0, t1, periode, duree d'une rafale)
+    "chocs_w": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 0.4), "chocs de +0,3 rad/s sur w, 0,4 s toutes les 4 s a partir de 5 s (11 sur 47,1 s de cercle, 15 sur 62,8 s de huit ; erreur de 5 s a la fin)"),
+    "rafales_w": (5.0, None, "w", ("rafales", 5.0, None, 5.0, 1.5), "rafales de +0,1 rad/s sur w, 1,5 s toutes les 5 s a partir de 5 s (9 sur le cercle, 12 sur le huit ; erreur de 5 s a la fin)"),
+    "chocs_moy": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "chocs PLUS FORTS de +0,6 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)"),
+    "chocs_fort": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "chocs FORTS de +1,0 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)"),
+    "souffle_rafales": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "souffleur Makita 18 V (5,0 Ah) tenu a la main : rafales de 1 s, une toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit), signalees par le noeud (perturbation physique ; l'odometrie voit mal la force)"),
     "charge": (2.0, None, "v", (2.0, None), "charge ajoutee fixee sur le robot (perturbation physique)"),
+    "poussee": (2.0, None, "w", (2.0, None), "poussee manuelle au meme repere a chaque tour (force non mesuree : resultat indicatif)"),
+    "souffle": (2.0, None, "w", (2.0, None), "jet d'une soufflerie traverse une fois par tour (force sur le chassis ; l'odometrie la voit mal)"),
     "tapis": (2.0, None, "v", (2.0, None), "bande de tapis sur le cercle (perturbation physique)"),
     "seuil": (2.0, None, "v", (2.0, None), "seuil de 3 a 5 mm en travers du cercle (perturbation physique)"),
 }
@@ -74,6 +92,14 @@ def t95(df):
 
 def mean(x):
     return sum(x) / len(x) if x else float("nan")
+
+
+def median(x):
+    y = sorted(x)
+    n = len(y)
+    if not n:
+        return float("nan")
+    return y[n // 2] if n % 2 else 0.5 * (y[n // 2 - 1] + y[n // 2])
 
 
 def sd(x):
@@ -118,12 +144,32 @@ def load(path):
     if "dh_w" in rows[0]:
         d["dh_v"] = [float(r["dh_v"]) for r in rows]
         d["dh_w"] = [float(r["dh_w"]) for r in rows]
+    # /odom FIGE : pose ET vitesses mesurees strictement identiques sur des lignes consecutives (robot en marche).
+    # gel = duree (s) du plus long palier, t_gel = son debut. Un essai normal n'en a aucun de plus de ~0,1 s.
+    best, best_t0, run0 = 0.0, 0.0, 0
+    for i in range(1, len(d["t"]) + 1):
+        if i == len(d["t"]) or (d["x"][i], d["y"][i], d["vm"][i], d["wm"][i]) != (d["x"][i - 1], d["y"][i - 1], d["vm"][i - 1], d["wm"][i - 1]):
+            dur = d["t"][i - 1] - d["t"][run0]
+            if dur > best:
+                best, best_t0 = dur, d["t"][run0]
+            run0 = i
+    d["gel"], d["t_gel"] = best, best_t0
     return d
 
 
 def window(d, t0, t1):
     t1 = float("inf") if t1 is None else t1
     return [i for i, t in enumerate(d["t"]) if t0 <= t < t1]
+
+
+def window_fx(d, wfx):
+    """Indices de la fenetre de l'effet : (t0, t1), ou ("rafales", t0, t1, periode, duree) = les seuls instants ou une
+    rafale agit (t0 <= t < t1 et (t - t0) mod periode < duree)."""
+    if wfx and wfx[0] == "rafales":
+        _, t0, t1, per, on = wfx
+        t1 = float("inf") if t1 is None else t1
+        return [i for i, t in enumerate(d["t"]) if t0 <= t < t1 and ((t - t0) % per) < on]
+    return window(d, *wfx)
 
 
 def err_corrected(d, idx, age):
@@ -148,18 +194,19 @@ def metrics(d, case, age, ages):
     m["effet"] = float("nan")
     if axe:
         mk, dk = ("wm", "wd") if axe == "w" else ("vm", "vd")
-        win = window(d, *wfx)
+        win = window_fx(d, wfx)
         pre = window(d, 2.0, t0)
         if win:
             base = mean([d[mk][i] - d[dk][i] for i in pre]) if pre else 0.0     # pas de reference avant : 0
             m["effet"] = mean([d[mk][i] - d[dk][i] for i in win]) - base
     m["x0"], m["y0"] = d["x0"], d["y0"]
+    m["gel"], m["t_gel"] = d["gel"], d["t_gel"]
     m["fer_odom"] = m["fer_sol"] = float("nan")
     m["aeffet"] = abs(m["effet"])                         # amplitude, pour les comparaisons (plus petit = meilleur)
     m["dh"] = float("nan")
     if "dh_w" in d and axe:
         k = "dh_w" if axe == "w" else "dh_v"
-        win = window(d, *wfx)
+        win = window_fx(d, wfx)
         m["dh"] = mean([d[k][i] for i in win]) if win else float("nan")
     return m
 
@@ -168,7 +215,7 @@ def collect(folder, age, ages):
     runs = {}                                           # (cas, config, rep) -> metriques
     skipped = []
     for f in sorted(glob.glob(os.path.join(folder, "*.csv"))):
-        mt = re.match(r"^(?P<cas>[a-z_]+?)__(?P<cfg>[a-z_]+?)__(?P<rep>\d+)\.csv$", os.path.basename(f))
+        mt = re.match(r"^(?P<cas>[a-z0-9_]+?)__(?P<cfg>[a-z_]+?)__(?P<rep>\d+)\.csv$", os.path.basename(f))
         if not mt or mt["cas"] not in CASES or mt["cfg"] not in CFG_ORDER:
             continue
         try:
@@ -212,7 +259,7 @@ def summary_table(runs, key, title, nd, signed=False):
     if not cases:
         return
     print(f"\n{title}")
-    print(f"{'cas':9s} {'config':10s} {'n':>2s} {'moyenne':>9s} {'ecart-type':>10s} {'IC95 (+/-)':>10s} {'min':>8s} {'max':>8s}")
+    print(f"{'cas':9s} {'config':10s} {'n':>2s} {'moyenne':>9s} {'ecart-type':>10s} {'IC95 (+/-)':>10s} {'min':>8s} {'max':>8s} {'mediane':>8s}")
     f = sgn if signed else fmt
     for c in cases:
         for cfg in CFG_ORDER:
@@ -220,7 +267,7 @@ def summary_table(runs, key, title, nd, signed=False):
                 continue
             v = [x for _, x in g[(c, cfg)]]
             print(f"{c:9s} {cfg:10s} {len(v):2d} {f(mean(v), nd):>9s} {f(sd(v), nd).lstrip('+'):>10s} "
-                  f"{f(ci(v), nd).lstrip('+'):>10s} {f(min(v), nd):>8s} {f(max(v), nd):>8s}")
+                  f"{f(ci(v), nd).lstrip('+'):>10s} {f(min(v), nd):>8s} {f(max(v), nd):>8s} {f(median(v), nd):>8s}")
 
 
 PAIRS = [("fntsm", "sans"), ("fntsm_dob", "sans"), ("dob", "sans"), ("ff", "sans"),
@@ -269,15 +316,47 @@ def sensibilite(runs, ages):
           " la conclusion sur l'erreur de position est fragile et seule la deviation de vitesse est probante)")
 
 
-def write_csv(runs, folder):
+def write_csv(runs, folder, excl=()):
     p = os.path.join(folder, "resume_essais.csv")
-    keys = ["err", "err_c", "effet", "aeffet", "rug_v", "rug_w", "dh", "fer_odom", "fer_sol"]
+    keys = ["err", "err_c", "effet", "aeffet", "rug_v", "rug_w", "dh", "fer_odom", "fer_sol", "gel"]
     with open(p, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["cas", "config", "rep"] + keys)
+        w.writerow(["cas", "config", "rep"] + keys + ["exclu"])
         for (c, cfg, rep), m in sorted(runs.items()):
-            w.writerow([c, cfg, rep] + [f"{m[k]:.5f}" for k in keys])
+            w.writerow([c, cfg, rep] + [f"{m[k]:.5f}" for k in keys] + [1 if (c, cfg, rep) in excl else 0])
     return p
+
+
+def signaler(runs):
+    """Signale (sans rien exclure) les essais suspects : /odom fige, ou erreur tres au-dessus de ses repetitions."""
+    out = []
+    for (c, cfg, rep), m in sorted(runs.items()):
+        if m["gel"] > 1.0:
+            out.append((c, cfg, rep, f"/odom FIGE a partir de t = {m['t_gel']:.1f} s pendant {m['gel']:.1f} s "
+                                     f"(pose et vitesses strictement constantes : le controleur ne voyait plus le robot)"))
+    g = group(runs, "err")
+    for (c, cfg), lst in sorted(g.items()):
+        if len(lst) < 4:
+            continue
+        med = median([x for _, x in lst])
+        for rep, x in lst:
+            if x > 2.5 * med and x - med > 20.0 and not any(o[:3] == (c, cfg, rep) for o in out):
+                out.append((c, cfg, rep, f"erreur {x:.1f} mm = {x / med:.1f} x la mediane de ses repetitions ({med:.1f} mm)"))
+    if out:
+        print("\nESSAIS A EXAMINER (signales automatiquement ; AUCUN n'est exclu sans --exclure)")
+        for c, cfg, rep, why in out:
+            print(f"  {c}/{cfg}/bloc {rep} : {why}")
+    return out
+
+
+def effet_exclusions(runs_all, excl):
+    print("\nEFFET DES EXCLUSIONS SUR L'ERREUR LOGGEE (mm) : tous les essais, puis sans les essais exclus")
+    print(f"{'cas':9s} {'config':10s} | {'n':>2s} {'moyenne':>8s} {'mediane':>8s} {'ecart-type':>10s} | {'n':>2s} {'moyenne':>8s} {'ecart-type':>10s}")
+    for c, cfg in sorted({(k[0], k[1]) for k in excl}):
+        a = [m["err"] for (cc, kk, _), m in runs_all.items() if (cc, kk) == (c, cfg)]
+        b = [m["err"] for (cc, kk, r), m in runs_all.items() if (cc, kk) == (c, cfg) and (cc, kk, r) not in excl]
+        print(f"{c:9s} {cfg:10s} | {len(a):2d} {fmt(mean(a)):>8s} {fmt(median(a)):>8s} {fmt(sd(a)):>10s} | "
+              f"{len(b):2d} {fmt(mean(b)):>8s} {fmt(sd(b)):>10s}")
 
 
 def figure(runs, key, ylabel, path, title):
@@ -341,33 +420,56 @@ def main():
     ap.add_argument("--age", type=float, default=0.04, help="age suppose de la pose /odom pour err_c (s)")
     ap.add_argument("--ages", default="0,0.04,0.08", help="ages du tableau de sensibilite (s), separes par des virgules")
     ap.add_argument("--fig", default=None, help="prefixe des figures (ex. docs/figures/fig_campagne)")
+    ap.add_argument("--exclure", default="", help="essais a exclure des statistiques, 'cas:config:bloc' separes par des virgules "
+                    "(ex. biais_w:sans:2,gain_v:sans:2) ; la cause doit etre documentee dans le rapport")
     a = ap.parse_args()
     ages = [float(x) for x in a.ages.split(",")]
-    runs, skipped = collect(a.dossier, a.age, ages)
-    if not runs:
+    runs_all, skipped = collect(a.dossier, a.age, ages)
+    if not runs_all:
         raise SystemExit(f"aucun essai exploitable dans {a.dossier}")
     for s in skipped:
         print("IGNORE :", s)
+    excl = set()
+    for tok in filter(None, (t.strip() for t in a.exclure.split(","))):
+        try:
+            c_, k_, r_ = tok.split(":")
+            excl.add((c_, k_, int(r_)))
+        except ValueError:
+            raise SystemExit(f"--exclure : '{tok}' n'est pas de la forme cas:config:bloc")
+    for e in sorted(excl):
+        if e not in runs_all:
+            print(f"ATTENTION : l'essai a exclure {e[0]}:{e[1]}:{e[2]} n'existe pas")
+    excl &= set(runs_all)
+    runs = {k: m for k, m in runs_all.items() if k not in excl}
     nb = defaultdict(int)
     for (c, cfg, rep) in runs:
         nb[(c, cfg)] += 1
+    ff = os.path.join(a.dossier, "forme.txt")
+    if os.path.isfile(ff):
+        print("forme du parcours :", open(ff).read().strip())                  # ecrite par run_campagne.sh (FORME=huit)
+    fg = os.path.join(a.dossier, "gains.txt")
+    print("gains de la boucle externe :", open(fg).read().strip() if os.path.isfile(fg) else "ky=30.0 kphi=6.0 (gains d'origine ; pas de gains.txt)")
     print(f"{len(runs)} essais lus dans {a.dossier} ; repetitions par (cas, config) : "
           + ", ".join(f"{c}/{cfg}={n}" for (c, cfg), n in sorted(nb.items())))
     for c in CASES:
         if any(k[0] == c for k in nb):
             print(f"  {c:8s}: {CASES[c][4]}")
+    signaler(runs_all)
+    if excl:
+        print("\nESSAIS EXCLUS DES STATISTIQUES CI-DESSOUS (option --exclure) : " + ", ".join(f"{c}/{k}/bloc {r}" for c, k, r in sorted(excl)))
+        effet_exclusions(runs_all, excl)
     summary_table(runs, "err", "ERREUR DE POSITION LOGGEE (mm) - pose /odom vieillie, sous-estime l'erreur reelle", 1)
     summary_table(runs, "err_c", f"ERREUR DE POSITION CORRIGEE de l'age (age suppose {a.age * 1000:.0f} ms), mm", 1)
     summary_table(runs, "effet", "DEVIATION DE VITESSE due a la perturbation (rad/s pour w, m/s pour v) - independante de l'age", 3, True)
     summary_table(runs, "rug_w", "AGITATION de la commande w (rad/s par pas)", 4)
-    summary_table(runs, "dh", "PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre ; vrai biais = +0,06 rad/s)", 3, True)
+    summary_table(runs, "dh", "PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre de l'effet ; biais injecte : +0,06 rad/s pour biais_w, +0,3 chocs_w, +0,1 rafales_w, +0,6 chocs_moy, +1,0 chocs_fort)", 3, True)
     summary_table(runs, "fer_odom", "ECART DE FERMETURE ODOMETRIQUE (mm, 3 tours : depart -> arret)", 1)
     summary_table(runs, "fer_sol", "ECART DE FERMETURE MESURE AU SOL (mm, ruban) - la difference avec la ligne precedente est le glissement non vu", 1)
     pe = paired_table(runs, "err", "COMPARAISONS PAR PAIRES - erreur loggee (mm)", 1)
     pc = paired_table(runs, "err_c", "COMPARAISONS PAR PAIRES - erreur corrigee de l'age (mm)", 1)
     paired_table(runs, "aeffet", "COMPARAISONS PAR PAIRES - amplitude de la deviation de vitesse (|effet|, plus petit = meilleur)", 3)
     sensibilite(runs, ages)
-    print("\nfichier :", write_csv(runs, a.dossier))
+    print("\nfichier :", write_csv(runs_all, a.dossier, excl))
     if a.fig:
         os.makedirs(os.path.dirname(os.path.abspath(a.fig)), exist_ok=True)
         for key, yl, ttl, suf in (("err_c", "erreur de position corrigée (mm)",

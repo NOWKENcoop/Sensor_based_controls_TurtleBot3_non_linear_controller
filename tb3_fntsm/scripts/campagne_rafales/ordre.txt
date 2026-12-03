@@ -1,0 +1,2 @@
+13:51:59 bloc 01 : chocs_w fntsm_dob;nominal fntsm;chocs_w sans;nominal sans;chocs_w fntsm;nominal fntsm_dob;
+13:57:44 bloc 02 : nominal fntsm;chocs_w fntsm_dob;chocs_w sans;nominal sans;chocs_w fntsm;nominal fntsm_dob;

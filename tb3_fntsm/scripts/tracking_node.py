@@ -18,6 +18,13 @@ en-tete du log inchange. Les colonnes vd, wd, v_meas, w_meas, v_sent, w_sent son
 des qu'une boucle interne, une perturbation ou log_extra:=true est active.
 ATTENTION : rclpy refuse un entier pour un parametre decimal -> ecrire rate:=20.0, pert_t0:=10.0, etc.
 
+Securite : en phase TRACK, si le contenu de /odom (pose et vitesses) ne change plus pendant odom_timeout s
+(1 s par defaut ; 0 = desactive), le noeud arrete le robot, garde le log et sort avec le code 3.
+Depart synchronise : avec  wait_go:=true  le noeud construit la trajectoire, publie sa configuration (si viz:=true) puis
+ATTEND un message sur /tracking/go (std_msgs/Empty) avant de commander quoi que ce soit : le robot reste immobile.
+Sert a faire partir au meme instant le robot reel et le robot Gazebo (gazebo_viz.py --sim, touche Entree).
+Visualisation : avec  viz:=true  le noeud publie la trajectoire et l'etat (std_msgs/String JSON, topics /tracking/config
+et /tracking/state) pour live_view.py. N'agit ni sur la commande ni sur le log (viz:=false par defaut).
 Arret : a la fin de 'duration' s de suivi, ou sur Ctrl+C, le noeud publie une
 vitesse nulle plusieurs fois PUIS se ferme. (Avant : le gestionnaire Ctrl+C de
 rclpy fermait le contexte avant l'envoi du zero -> le robot gardait sa
@@ -29,14 +36,16 @@ Lancement (Gazebo deja lance, avec use_sim_time) :
         -p traj:=circle -p x0:=0.3 -p y0:=0.0 -p phi0_deg:=90.0 -p mode:=hybrid
 """
 import csv
+import json
 import math
+import sys
 import time
 import rclpy
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist, TwistStamped
-from tracking_core import Circle, Eight, Tracker, CmdQuantizer, Perturbation
+from tracking_core import Circle, Eight, Tracker, CmdQuantizer, Perturbation, fenetre_active, debuts_rafales
 from inner_loop import InnerLoop, MovingAverage3
 
 
@@ -47,7 +56,10 @@ def yaw_from_quat(q):
 class TrackingNode(Node):
     def __init__(self):
         super().__init__("tracking_node")
-        P = self.declare_parameter
+        self._pnames = []
+        def P(n, v):
+            self._pnames.append(n)
+            self.declare_parameter(n, v)
         P("traj", "circle")            # circle | eight
         P("anchor", "odom")            # odom : (x0,y0,phi0) dans le repere odom ; robot : pose initiale du robot
         P("x0", 0.3); P("y0", 0.0); P("phi0_deg", 90.0)
@@ -68,9 +80,18 @@ class TrackingNode(Node):
         P("dvd_tau", 0.15)             # s : filtre de la derivee de la consigne (essai conseille 0.3)
         # perturbations injectees sur la commande envoyee (fenetre [pert_t0, pert_t1) de temps de suivi)
         P("pert_t0", 10.0); P("pert_t1", 25.0)
-        P("pert_w_bias", 0.0); P("pert_v_bias", 0.0)      # rad/s, m/s (limites a +/-0.3 et +/-0.05)
+        P("pert_w_bias", 0.0); P("pert_v_bias", 0.0)      # rad/s, m/s (limites a +/-1.0 et +/-0.05 ; une valeur au-dela est ramenee a la limite, avec un avertissement)
         P("pert_w_gain", 1.0); P("pert_v_gain", 1.0)      # facteurs (limites a 0.5 ... 1.5)
+        # RAFALES : pert_period > 0 -> la perturbation agit pendant pert_on secondes a t0, t0 + period, t0 + 2 period, ...
+        # (tant que t < pert_t1) au lieu d'une seule fenetre continue. 0 = fenetre unique (comportement historique).
+        P("pert_period", 0.0); P("pert_on", 0.0)           # s
+        # pert_cue:=true : l'horaire (pert_t0, pert_t1, pert_period, pert_on) est seulement SIGNALE (terminal, RViz) ;
+        # rien n'est applique a la commande. Pour une perturbation PHYSIQUE faite a la main (souffleur, poussee).
+        P("pert_cue", False)
         P("log_extra", False)          # ajoute vd, wd, v_meas, w_meas, v_sent, w_sent au log
+        P("viz", False)                # True : publie la trajectoire et l'etat (topics /tracking/config et /tracking/state) pour live_view.py
+        P("wait_go", False)            # True : attend un message sur /tracking/go (std_msgs/Empty) avant de partir (depart synchronise)
+        P("odom_timeout", 1.0)         # s : arret de securite si /odom ne change plus pendant ce temps en phase TRACK (0 = desactive)
         P("rate", 50.0)
         P("cmd_type", "auto")          # auto | twist | stamped
         P("duration", 60.0)            # duree de suivi apres engagement (s)
@@ -87,6 +108,9 @@ class TrackingNode(Node):
         self.tracker = None
         self.t_last = None
         self.done = False
+        self.aborted = False           # True : arret de securite (/odom fige) -> code de sortie 3
+        self.odom_sig = None           # (x, y, v, w) du dernier /odom : sert a detecter un flux fige
+        self.t_change = None           # instant du dernier /odom dont le contenu a change
         self.n_stop = 0                # nombre de zeros publies apres la fin
         self.finished = False          # True -> la boucle principale quitte
         self.quant = CmdQuantizer(g("quant_mode"))
@@ -102,11 +126,32 @@ class TrackingNode(Node):
         self.mav, self.maw = MovingAverage3(1.0), MovingAverage3(4.0)   # filtre la vitesse /odom (pics rejetes)
         self.vm = self.wm = 0.0
         clamp = lambda x, lo, hi: max(lo, min(hi, x))
-        pw, pv = clamp(g("pert_w_bias"), -0.3, 0.3), clamp(g("pert_v_bias"), -0.05, 0.05)
+        pw, pv = clamp(g("pert_w_bias"), -1.0, 1.0), clamp(g("pert_v_bias"), -0.05, 0.05)
         gw, gv = clamp(g("pert_w_gain"), 0.5, 1.5), clamp(g("pert_v_gain"), 0.5, 1.5)
-        self.pert = Perturbation(g("pert_t0"), g("pert_t1"), pv, pw, gv, gw)
-        if self.pert.active:
-            self.get_logger().warn(f"PERTURBATION ACTIVE sur [{g('pert_t0')}, {g('pert_t1')}) s de suivi : "
+        for nom, brut, borne in (("pert_w_bias", g("pert_w_bias"), pw), ("pert_v_bias", g("pert_v_bias"), pv),
+                                 ("pert_w_gain", g("pert_w_gain"), gw), ("pert_v_gain", g("pert_v_gain"), gv)):
+            if brut != borne:                                            # jamais en silence : la valeur appliquee n'est pas celle demandee
+                self.get_logger().warn(f"{nom} = {brut} hors des limites : ramene a {borne}")
+        per, on = float(g("pert_period")), float(g("pert_on"))
+        if per < 0.0 or on < 0.0:
+            raise ValueError("pert_period et pert_on doivent etre >= 0")
+        if per > 0.0 and on <= 0.0:
+            raise ValueError("pert_on doit etre > 0 quand pert_period > 0 (duree de chaque rafale, en s)")
+        on = min(on, per) if per > 0.0 else 0.0
+        self.cue = bool(g("pert_cue"))
+        self.horaire = (g("pert_t0"), g("pert_t1"), per, on)             # horaire de la perturbation (appliquee ou signalee)
+        if self.cue:
+            pv = pw = 0.0
+            gv = gw = 1.0                                                # rien n'est applique a la commande
+        self.pert = Perturbation(g("pert_t0"), g("pert_t1"), pv, pw, gv, gw, per, on)
+        self.cue_n, self.cue_prec = 0, False                             # compteur de rafales signalees (mode cue)
+        nraf = len(debuts_rafales(g("pert_t0"), g("pert_t1"), per, g("duration")))
+        rafales = (f", en {nraf} rafale(s) de {on} s toutes les {per} s" if per > 0.0 else "")
+        if self.cue:
+            self.get_logger().warn(f"MODE REPERE : horaire de perturbation signale seulement, RIEN n'est applique a la commande "
+                                   f"([{g('pert_t0')}, {g('pert_t1')}) s de suivi{rafales})")
+        elif self.pert.active:
+            self.get_logger().warn(f"PERTURBATION ACTIVE sur [{g('pert_t0')}, {g('pert_t1')}) s de suivi{rafales} : "
                                    f"v_bias={pv} w_bias={pw} v_gain={gv} w_gain={gw}")
         self.extra = self.inner is not None or self.pert.active or bool(g("log_extra"))
         self.logf = open(g("log_path"), "w", newline="")
@@ -117,6 +162,21 @@ class TrackingNode(Node):
             if self.use_dob:
                 head += ["dh_v", "dh_w"]                   # perturbation estimee par l'observateur
         self.log.writerow(head)
+        self.viz = bool(g("viz"))
+        self.pub_cfg = self.pub_state = None
+        if self.viz:                       # visualisation (live_view.py) : n'agit pas sur la commande ni sur le log
+            from std_msgs.msg import String
+            from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+            self._String = String
+            qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
+            self.pub_cfg = self.create_publisher(String, "/tracking/config", qos)    # une fois, memorise pour les abonnes tardifs
+            self.pub_state = self.create_publisher(String, "/tracking/state", 10)    # a chaque pas de commande
+        self.wait_go = bool(g("wait_go"))
+        self.go = not self.wait_go
+        self.t_msg_go = 0.0
+        if self.wait_go:
+            from std_msgs.msg import Empty
+            self.sub_go = self.create_subscription(Empty, "/tracking/go", self.on_go, 10)
         self.timer = self.create_timer(1.0 / g("rate"), self.on_timer)
         self.get_logger().info("tracking_node pret : attend /odom")
 
@@ -125,6 +185,14 @@ class TrackingNode(Node):
         self.pose = (p.position.x, p.position.y, yaw_from_quat(p.orientation))
         tw = m.twist.twist
         self.vm, self.wm = self.mav(tw.linear.x), self.maw(tw.angular.z)
+        sig = (p.position.x, p.position.y, tw.linear.x, tw.angular.z)
+        if sig != self.odom_sig:                       # contenu identique = flux fige (ou plus de message du tout)
+            self.odom_sig, self.t_change = sig, self.now()
+
+    def on_go(self, _msg):
+        if not self.go:
+            self.go = True
+            self.get_logger().info("signal de depart recu (/tracking/go) : le suivi commence")
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -146,6 +214,31 @@ class TrackingNode(Node):
                                + (f" (corr_tau {g('corr_tau')}, dvd_tau {g('dvd_tau')}"
                                   + (f", dob_tau {g('dob_tau')}" if self.use_dob else "") + ")"
                                   if g('inner_loop') != 'none' else ""))
+        if self.viz:
+            self.publish_config()
+
+    def perturbe_a(self, t):
+        """True si la perturbation (appliquee, ou seulement signalee avec pert_cue) agit au temps de suivi t."""
+        if self.cue:
+            return fenetre_active(t, *self.horaire)
+        return self.pert.en_cours(t)
+
+    def publish_config(self):
+        """Trajectoire complete (une periode), parametres et fenetre de perturbation, pour le visualiseur."""
+        g, traj = self.g, self.tracker.traj
+        per = (2.0 * math.pi * traj.R / traj.v_ref) if isinstance(traj, Circle) else (2.0 * math.pi / traj.W)
+        n = 360
+        pts = [traj.ref(per * i / n) for i in range(n)]
+        pr = {k: g(k) for k in self._pnames if k not in ("viz", "log_path")}
+        cfg = {"params": pr, "pose0": list(self.pose), "start": list(traj.start), "periode": per,
+               "duree": g("duration"), "path": [[round(p[0], 4), round(p[1], 4)] for p in pts],
+               "pert": {"actif": bool(self.pert.active or self.cue), "t0": self.pert.t0, "t1": self.pert.t1,
+                        "v_bias": self.pert.v_bias, "w_bias": self.pert.w_bias,
+                        "v_gain": self.pert.v_gain, "w_gain": self.pert.w_gain,
+                        "period": self.pert.period, "on": self.pert.on, "cue": self.cue}}
+        m = self._String()
+        m.data = json.dumps(cfg)
+        self.pub_cfg.publish(m)
 
     def ensure_publisher(self):
         """Cree le publieur avec le bon type. Retourne False tant que ce n'est pas possible."""
@@ -194,6 +287,12 @@ class TrackingNode(Node):
             return
         if self.tracker is None:
             self.build()
+        if not self.go:                                # depart synchronise : aucune commande tant que /tracking/go n'est pas recu
+            tn = self.now()
+            if tn - self.t_msg_go > 5.0:
+                self.t_msg_go = tn
+                self.get_logger().info("en attente du signal de depart sur /tracking/go (le robot reste immobile)")
+            return
         t = self.now()
         if self.t_last is None:
             self.t_last = t
@@ -208,6 +307,17 @@ class TrackingNode(Node):
             if self.n_stop >= int(self.g("rate")):
                 self.finished = True
             return
+        tmo = self.g("odom_timeout")
+        if tmo > 0 and self.tracker.state == "TRACK" and t - self.t_change > tmo:
+            # /odom ne change plus (aucun message, ou messages identiques) : le controleur ne voit plus le robot.
+            # Observe le 13/11 (biais_w__sans__02) : 28 s de pilotage a l'aveugle, commandes croissantes. On arrete.
+            self.aborted = self.done = True
+            self.logf.flush()
+            self.get_logger().error(f"ARRET DE SECURITE : /odom fige depuis {t - self.t_change:.1f} s "
+                                    f"(suivi a t = {self.tracker.s:.1f} s). Robot arrete, log conserve : "
+                                    + self.g("log_path"))
+            self.send(0.0, 0.0)
+            return
         v, w, info = self.tracker.step(self.pose, dt)
         vd, wd = v, w                       # consignes de la boucle externe (Kanayama)
         trk = info["state"] == "TRACK"
@@ -220,6 +330,14 @@ class TrackingNode(Node):
         elif not trk:
             self.inner_on = False
         vs, ws = self.pert(v, w, self.tracker.s) if trk else (v, w)     # perturbation (si active)
+        if self.cue and trk:                                            # mode repere : on SIGNALE chaque rafale, on n'applique rien
+            on_now = self.perturbe_a(self.tracker.s)
+            if on_now and not self.cue_prec:
+                self.cue_n += 1
+                self.get_logger().warn(f"SOUFFLER : rafale {self.cue_n} (t = {self.tracker.s:.1f} s de suivi)")
+            elif self.cue_prec and not on_now:
+                self.get_logger().info("fin de la rafale")
+            self.cue_prec = on_now
         vs, ws = self.tracker._sat(vs, ws)
         vs, ws = self.quant(vs, ws)         # commande ENVOYEE ; le log garde la commande demandee (v, w)
         self.send(vs, ws)
@@ -233,6 +351,14 @@ class TrackingNode(Node):
                               f"{vs:.4f}", f"{ws:.4f}"] if self.extra else [])
                           + ([f"{self.inner.d_hat[0]:.4f}", f"{self.inner.d_hat[1]:.4f}"] if self.use_dob else []))
         tr = self.tracker
+        if self.viz:
+            nn = lambda k: info.get(k)                     # absent hors TRACK -> null
+            m = self._String()
+            m.data = json.dumps({"ts": round(tr.s - dt, 3) if trk else -1.0, "st": info["state"],
+                                 "x": x, "y": y, "phi": ph, "xr": nn("xr"), "yr": nn("yr"),
+                                 "xe": nn("xe"), "ye": nn("ye"), "v": v, "w": w,
+                                 "pert": bool(trk and self.perturbe_a(tr.s))})
+            self.pub_state.publish(m)
         if tr.t_engage is not None and tr.state == "TRACK" and tr.s >= self.g("duration"):
             self.done = True
             self.logf.flush()
@@ -267,6 +393,8 @@ def main(args=None):
         node.get_logger().info("noeud termine, vitesse nulle envoyee")
         node.destroy_node()
         rclpy.try_shutdown()
+    if node.aborted:
+        sys.exit(3)                    # code 3 : arret de securite (run_campagne.sh classe l'essai en incident)
 
 
 if __name__ == "__main__":

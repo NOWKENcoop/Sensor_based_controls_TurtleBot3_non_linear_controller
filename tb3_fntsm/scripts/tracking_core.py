@@ -217,16 +217,47 @@ class Perturbation:
     - biais       : v_bias / w_bias (m/s, rad/s) = perturbation additive sur la commande
     - gain        : v_gain / w_gain < 1 = actionneur degrade (sol different, charge, batterie faible)
     - choc        : fenetre courte (t1 - t0 ~ 0.4 s) avec un biais
+    - rafales     : period > 0 -> la perturbation n'agit que pendant `on` secondes au debut de chaque periode,
+                    a t0, t0 + period, t0 + 2 period, ... tant que t < t1 (la fenetre [t0, t1) est decoupee en
+                    rafales). period = 0 (defaut) : une seule fenetre continue [t0, t1), comme avant.
     """
-    def __init__(self, t0=10.0, t1=25.0, v_bias=0.0, w_bias=0.0, v_gain=1.0, w_gain=1.0):
+    def __init__(self, t0=10.0, t1=25.0, v_bias=0.0, w_bias=0.0, v_gain=1.0, w_gain=1.0, period=0.0, on=0.0):
         self.t0, self.t1 = t0, t1
         self.v_bias, self.w_bias, self.v_gain, self.w_gain = v_bias, w_bias, v_gain, w_gain
+        self.period, self.on = float(period), float(on)
 
     @property
     def active(self):
         return (self.v_bias, self.w_bias, self.v_gain, self.w_gain) != (0.0, 0.0, 1.0, 1.0)
 
+    def en_cours(self, t):
+        """True si la perturbation agit au temps de suivi t (dans la fenetre, et dans une rafale si period > 0)."""
+        if not self.active:
+            return False
+        return fenetre_active(t, self.t0, self.t1, self.period, self.on)
+
     def __call__(self, v, w, t):
-        if self.active and self.t0 <= t < self.t1:
+        if self.en_cours(t):
             return self.v_gain * v + self.v_bias, self.w_gain * w + self.w_bias
         return v, w
+
+
+def fenetre_active(t, t0, t1, period=0.0, on=0.0):
+    """Horaire d'une perturbation : True pendant [t0, t1) (period = 0) ou pendant les `on` premieres secondes de chaque
+    periode a partir de t0 (period > 0). Une rafale qui commence avant t1 va jusqu'a son terme ou jusqu'a t1."""
+    if not (t0 <= t < t1):
+        return False
+    if period <= 0.0:
+        return True
+    return ((t - t0) % period) < on
+
+
+def debuts_rafales(t0, t1, period, tmax):
+    """Instants de depart des rafales (temps de suivi) dans [t0, min(t1, tmax)) ; [t0] si period <= 0."""
+    if period <= 0.0:
+        return [t0] if t0 < min(t1, tmax) else []
+    out, k = [], 0
+    while t0 + k * period < min(t1, tmax) - 1e-9:
+        out.append(t0 + k * period)
+        k += 1
+    return out
