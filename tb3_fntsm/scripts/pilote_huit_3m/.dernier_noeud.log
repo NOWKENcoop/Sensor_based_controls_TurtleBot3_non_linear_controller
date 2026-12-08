@@ -1,0 +1,20 @@
+[WARN] [1796478324.221245342] [tracking_node]: MODE REPERE : horaire de perturbation signale seulement, RIEN n'est applique a la commande ([5.0, 1000.0) s de suivi, en 7 rafale(s) de 1.0 s toutes les 4.0 s)
+[INFO] [1796478324.221604439] [tracking_node]: tracking_node pret : attend /odom
+[INFO] [1796478324.376114062] [tracking_node]: publication sur /cmd_vel en Twist
+[INFO] [1796478324.377686929] [tracking_node]: trajectoire eight ancree en (-0.00, 0.00, -0 deg), mode hybrid, saturation roues 0.20 m/s, quant_mode sd, boucle interne fntsm_dob (corr_tau 0.2, dvd_tau 0.3, dob_tau 0.3)
+[WARN] [1796478329.422638221] [tracking_node]: SOUFFLER : rafale 1 (t = 5.0 s de suivi)
+[INFO] [1796478330.423818746] [tracking_node]: fin de la rafale
+[WARN] [1796478333.424213437] [tracking_node]: SOUFFLER : rafale 2 (t = 9.0 s de suivi)
+[INFO] [1796478334.423335541] [tracking_node]: fin de la rafale
+[WARN] [1796478337.423944940] [tracking_node]: SOUFFLER : rafale 3 (t = 13.0 s de suivi)
+[INFO] [1796478338.423624333] [tracking_node]: fin de la rafale
+[WARN] [1796478341.422810855] [tracking_node]: SOUFFLER : rafale 4 (t = 17.0 s de suivi)
+[INFO] [1796478342.423924307] [tracking_node]: fin de la rafale
+[WARN] [1796478345.424200940] [tracking_node]: SOUFFLER : rafale 5 (t = 21.0 s de suivi)
+[INFO] [1796478346.424024106] [tracking_node]: fin de la rafale
+[WARN] [1796478349.423956137] [tracking_node]: SOUFFLER : rafale 6 (t = 25.0 s de suivi)
+[INFO] [1796478350.422436162] [tracking_node]: fin de la rafale
+[WARN] [1796478353.424015111] [tracking_node]: SOUFFLER : rafale 7 (t = 29.0 s de suivi)
+[INFO] [1796478354.423867286] [tracking_node]: fin de la rafale
+[INFO] [1796478355.822817027] [tracking_node]: duree atteinte : robot arrete, log ecrit dans pilote_huit_3m/souffle_rafales__fntsm_dob__01.csv
+[INFO] [1796478357.329817072] [tracking_node]: noeud termine, vitesse nulle envoyee

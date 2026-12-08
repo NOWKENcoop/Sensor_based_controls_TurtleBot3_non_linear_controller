@@ -26,7 +26,7 @@ Depart sur signal (presentation) :
 Repetition sans robot :
   python3 rviz_suivi.py --rejouer essai1.csv --campagne gain_w:fntsm_dob         # rejoue un log du robot
   python3 rviz_suivi.py --previsu --campagne gain_w:fntsm_dob                    # jumeau numerique a la place du robot
-Options : --sans-rviz (RViz deja ouvert), --avec-lidar, --urdf FICHIER, --diag-modele, --robotmodel, --arene 1.6, --vue incline|haut, --largeur 0.018 (trajectoire),
+Options : --fin 0.5 (facteur sur toutes les largeurs de traits ; 1 = ancien rendu), --sans-rviz (RViz deja ouvert), --avec-lidar, --urdf FICHIER, --diag-modele, --robotmodel, --arene 1.6, --vue incline|haut, --largeur 0.018 (trajectoire),
           --largeur-trace 0.007 (trace rouge, plus fine que la bande bleue : elle se dessine DANS la bande, on voit l'ecart),
           --marque tapis:0.30,0.30, --vitesse 2 / --boucle (rejeu, previsu), --espace _ , --taille-texte 1
 Fichier de configuration RViz : suivi.rviz (reecrit a chaque lancement ; --ecrire-config FICHIER pour le seul ecrire).
@@ -71,6 +71,7 @@ SOL = (0.97, 0.97, 0.985, 1.0)
 # "plongent" dans le sol quand la camera est inclinee. Fin = net, sans effet de bord.
 LARGEUR_BLEU = 0.018            # bande de la trajectoire de reference
 LARGEUR_ROUGE = 0.007           # trace du robot : plus fine que la bande, donc dessinee DANS la bande (l'ecart se voit)
+FIN_DEFAUT = 0.5                # version 6 (05/12) : TOUS les traits a la moitie de la version 5 (option --fin ; --fin 1 = version 5)
 LISERE_ROUGE = 0.003            # liseré sombre : largeur de la trace + 3 mm (1,5 mm de chaque cote)
 LARGEUR_ARENE = 0.008
 NOIR, BLANC = (0.08, 0.08, 0.10, 1.0), (0.97, 0.97, 0.97, 1.0)
@@ -347,7 +348,7 @@ def spec(type_, ns, id_, pose=(0, 0, 0, 0, 0, 0, 1), echelle=(1, 1, 1), rgba=(1,
 class Decor:
     """Tout ce qui est calcule a partir de la configuration du noeud (/tracking/config) : decor fixe et robot."""
 
-    def __init__(self, cfg, arene=1.6, largeur=LARGEUR_BLEU, largeur_trace=LARGEUR_ROUGE, avec_lidar=False, pieces=None):
+    def __init__(self, cfg, arene=1.6, largeur=LARGEUR_BLEU, largeur_trace=LARGEUR_ROUGE, avec_lidar=False, pieces=None, fin=FIN_DEFAUT):
         self.cfg = cfg
         self.depart = tuple(cfg.get("start") or (0.0, 0.0, 0.0))
         P = np.asarray(cfg["path"], float)
@@ -356,12 +357,15 @@ class Decor:
         self.Q = Pc - self.c
         self.N, self.per, self.duree = len(P), float(cfg["periode"]), float(cfg["duree"])
         self.pert = cfg.get("pert") or {}
-        self.arene, self.largeur, self.largeur_trace = arene, largeur, largeur_trace
+        self.fin = float(fin)                                       # facteur applique a TOUTES les largeurs de traits
+        self.arene, self.largeur, self.largeur_trace = arene, largeur * self.fin, largeur_trace * self.fin
         self.pieces = pieces if pieces is not None else modele_primitif(avec_lidar)
         pr = cfg.get("params") or {}
         self.mot_tour = "huit" if str(pr.get("traj", "circle")).lower() == "eight" else "tour"     # compteur : "tour 2/3" ou "huit 1/2"
         il = str(pr.get("inner_loop", "none")).replace("none", "sans")
         self.titre = titre_essai(LABEL_CFG.get(il, il), self.pert, self.duree)
+        if self.pert.get("cue"):
+            self.titre = self.titre.split("\n")[0]                   # mode repere : l'horaire n'est pas affiche (la perturbation est aleatoire)
         self.marques = [(nom, self.carte(*canon(self.depart, mx, my)[:2])) for nom, (mx, my) in cfg.get("marques", [])[:10]]
         # titre et ligne d'etat : sur le sol de l'arene, juste au-dela du parcours (pas au bord de l'ecran)
         self.y_texte = float(min(np.abs(self.Q[:, 1]).max() + 0.34, arene / 2.0 - 0.08))
@@ -391,7 +395,7 @@ class Decor:
         a = self.arene / 2.0
         n = len(self.Q)
         out.append(spec("CUBE", "sol", 0, pose=(0.0, 0.0, -0.0015, 0, 0, 0, 1), echelle=(self.arene, self.arene, 0.002), rgba=SOL))
-        out.append(spec("LINE_STRIP", "arene", 0, echelle=(LARGEUR_ARENE, 0, 0), rgba=JAUNE,
+        out.append(spec("LINE_STRIP", "arene", 0, echelle=(LARGEUR_ARENE * self.fin, 0, 0), rgba=JAUNE,
                         points=[(-a, -a, 0.004), (a, -a, 0.004), (a, a, 0.004), (-a, a, 0.004), (-a, -a, 0.004)]))
         P = [(float(x), float(y)) for x, y in self.Q]
         boucle = P + [P[0]]
@@ -404,7 +408,7 @@ class Decor:
             for q in range(max(1, pas // 2)):
                 (x0, y0), (x1, y1) = P[(i + q) % n], P[(i + q + 1) % n]
                 tirets += [(x0, y0, 0.0095), (x1, y1, 0.0095)]
-        out.append(spec("LINE_LIST", "trajectoire", 2, echelle=(0.002, 0, 0), rgba=BLEU_CLAIR, points=tirets))
+        out.append(spec("LINE_LIST", "trajectoire", 2, echelle=(0.002 * self.fin, 0, 0), rgba=BLEU_CLAIR, points=tirets))
         # sens de parcours : 11 chevrons fins (« > » poses sur la bande), plus discrets que des fleches pleines
         for k in range(1, 12):
             i = (k * n) // 12
@@ -414,7 +418,7 @@ class Decor:
             px, py = P[i]
             pointe = (px + 0.014 * tx_, py + 0.014 * ty_, 0.0105)
             ailes = [(px - 0.008 * tx_ + s * 0.016 * nx_, py - 0.008 * ty_ + s * 0.016 * ny_, 0.0105) for s in (1, -1)]
-            out.append(spec("LINE_LIST", "sens", k, echelle=(0.003, 0, 0), rgba=BLEU_CLAIR,
+            out.append(spec("LINE_LIST", "sens", k, echelle=(0.003 * self.fin, 0, 0), rgba=BLEU_CLAIR,
                             points=[ailes[0], pointe, pointe, ailes[1]]))
         # depart / arrivee : damier en travers de la trajectoire
         x0, y0 = P[0]
@@ -433,60 +437,13 @@ class Decor:
         out.append(spec("CYLINDER", "depart", 0, pose=(mx, my, 0.14, 0, 0, 0, 1), echelle=(0.006, 0.006, 0.28), rgba=NOIR))
         out.append(spec("TEXT_VIEW_FACING", "depart", 1, pose=(mx, my, 0.31, 0, 0, 0, 1), echelle=(0, 0, 0.035), rgba=ENCRE,
                         texte="depart / arrivee"))
-        p = self.pert
-        if p.get("actif") and float(p.get("period", 0.0) or 0.0) > 0.0:
-            out += self.rafales(p)
-        elif p.get("actif"):
-            t0, t1 = float(p["t0"]), float(p["t1"])
-            txt = texte_pert(p)
-            i0 = self._idx(t0)
-
-            def poteau(ns, i, forme, taille, etiquette):
-                x, y = float(self.Q[i][0]), float(self.Q[i][1])
-                r = max(math.hypot(x, y), 1e-3)
-                x, y = x + 0.12 * x / r, y + 0.12 * y / r                   # 12 cm vers l'exterieur du parcours
-                res = [spec("CYLINDER", ns, 0, pose=(x, y, 0.10, 0, 0, 0, 1), echelle=(0.008, 0.008, 0.20), rgba=ORANGE),
-                       spec(forme, ns, 1, pose=(x, y, 0.21, 0, 0, 0, 1), echelle=(taille,) * 3, rgba=ORANGE),
-                       spec("TEXT_VIEW_FACING", ns, 2, pose=(x, y, 0.28, 0, 0, 0, 1), echelle=(0, 0, 0.035), rgba=ENCRE, texte=etiquette)]
-                return res
-            if t1 - t0 < 3.0:
-                out += poteau("pert_choc", i0, "SPHERE", 0.07, "choc : " + txt)
-            else:
-                out += poteau("pert_debut", i0, "SPHERE", 0.045, "debut : " + txt)
-                if t1 < self.duree:
-                    i1 = self._idx(t1)
-                    out += poteau("pert_fin", i1, "CUBE", 0.04, "fin de la perturbation")
-                    if t1 - t0 < self.per:
-                        arc = [(i0 + q) % self.N for q in range(((i1 - i0) % self.N) + 1)]
-                        out.append(spec("LINE_STRIP", "pert_zone", 0, echelle=(0.035, 0, 0), rgba=(*ORANGE[:3], 0.45),
-                                        points=[(float(self.Q[i][0]), float(self.Q[i][1]), 0.004) for i in arc]))
+        # Perturbation : RIEN n'est dessine d'avance. Une vraie perturbation est aleatoire et inconnue de la commande :
+        # on la montre quand elle SE PRODUIT (anneau autour du robot, et une pastille orange posee a l'endroit ou le robot
+        # se trouvait a ce moment-la, voir Appli._maj_perturbe et Decor.dynamique).
         for k, (nom, (x, y)) in enumerate(self.marques):
             out.append(spec("CUBE", "repere", 2 * k, pose=(x, y, 0.002, 0, 0, 0, 1), echelle=(0.22, 0.22, 0.004), rgba=(*ORANGE[:3], 0.6)))
             out.append(spec("TEXT_VIEW_FACING", "repere", 2 * k + 1, pose=(x, y, 0.06, 0, 0, 0, 1), echelle=(0, 0, 0.035), rgba=ENCRE, texte=nom))
         out.append(spec("TEXT_VIEW_FACING", "titre", 0, pose=(0.0, self.y_texte, 0.02, 0, 0, 0, 1), echelle=(0, 0, 0.04), rgba=ENCRE, texte=self.titre))
-        return out
-
-    def rafales(self, p):
-        """Perturbation en rafales : un pion orange (boule + tache sur la bande) a l'endroit du parcours ou chaque rafale
-        commence, un poteau etiquete a la premiere. Au plus 60 rafales dessinees."""
-        out = []
-        on, debuts = float(p.get("on", 0.0)), debuts_pert(p, self.duree)[:60]
-        if not debuts:
-            return out
-        for k, tk in enumerate(debuts):
-            ia, ib = self._idx(tk), self._idx(tk + on)
-            arc = [(ia + q) % self.N for q in range(max(2, ((ib - ia) % self.N) + 1))]
-            out.append(spec("LINE_STRIP", "pert_rafale", k, echelle=(0.03, 0, 0), rgba=(*ORANGE[:3], 0.55),
-                            points=[(float(self.Q[i][0]), float(self.Q[i][1]), 0.004) for i in arc]))
-            out.append(spec("SPHERE", "pert_pion", k, pose=(float(self.Q[ia][0]), float(self.Q[ia][1]), 0.03, 0, 0, 0, 1),
-                            echelle=(0.026,) * 3, rgba=ORANGE))
-        x, y = float(self.Q[self._idx(debuts[0])][0]), float(self.Q[self._idx(debuts[0])][1])
-        r = max(math.hypot(x, y), 1e-3)
-        x, y = x + 0.12 * x / r, y + 0.12 * y / r
-        etiq = f"{len(debuts)} rafales : {texte_pert(p)}\n{texte_rafales(p)}"
-        out += [spec("CYLINDER", "pert_debut", 0, pose=(x, y, 0.10, 0, 0, 0, 1), echelle=(0.008, 0.008, 0.20), rgba=ORANGE),
-                spec("SPHERE", "pert_debut", 1, pose=(x, y, 0.21, 0, 0, 0, 1), echelle=(0.045,) * 3, rgba=ORANGE),
-                spec("TEXT_VIEW_FACING", "pert_debut", 2, pose=(x, y, 0.28, 0, 0, 0, 1), echelle=(0, 0, 0.035), rgba=ENCRE, texte=etiq)]
         return out
 
     def tours(self, t):
@@ -510,21 +467,23 @@ class Decor:
                 out.append(spec(pc["type"], "robot", k, pose=pose, echelle=pc["echelle"], rgba=pc["rgba"]))
         return out
 
-    def dynamique(self, pose, trace, ligne, perturbe, fini=False):
+    def dynamique(self, pose, trace, ligne, perturbe, fini=False, evenements=()):
         """pose = (x, y, phi) dans "map" ; trace = liste de points (x, y, z) de "map" ; ligne = texte d'etat."""
         x, y, phi = pose
         out = self.robot(x, y, phi)
         if len(trace) >= 2:
             # trace de peinture : liseré rouge sombre dessous (+ 2 mm de chaque cote), trait rouge dessus,
             # peinture fraiche plus claire sur les derniers points
-            out.append(spec("LINE_STRIP", "trace", 1, echelle=(self.largeur_trace + LISERE_ROUGE, 0, 0), rgba=ROUGE_BORD, points=trace, cache=True, z=0.0125))
+            out.append(spec("LINE_STRIP", "trace", 1, echelle=(self.largeur_trace + LISERE_ROUGE * self.fin, 0, 0), rgba=ROUGE_BORD, points=trace, cache=True, z=0.0125))
             out.append(spec("LINE_STRIP", "trace", 0, echelle=(self.largeur_trace, 0, 0), rgba=ROUGE, points=trace, cache=True,
                             degrade=(100, ROUGE, ROUGE_FRAIS)))
+        for k, (ex, ey) in enumerate(list(evenements)[:60]):          # une pastille par perturbation DEJA produite, a la position du robot a ce moment
+            out.append(spec("SPHERE", "pert_evt", k, pose=(float(ex), float(ey), 0.016, 0, 0, 0, 1), echelle=(0.022,) * 3, rgba=ORANGE))
         if perturbe:
             # perturbation en cours : anneau orange fin autour du robot + disque tres leger
             anneau = [(x + 0.16 * math.cos(2 * math.pi * q / 48), y + 0.16 * math.sin(2 * math.pi * q / 48), 0.005) for q in range(49)]
             out.append(spec("CYLINDER", "halo", 0, pose=(x, y, 0.003, 0, 0, 0, 1), echelle=(0.32, 0.32, 0.004), rgba=(*ORANGE[:3], 0.22)))
-            out.append(spec("LINE_STRIP", "halo", 1, echelle=(0.006, 0, 0), rgba=ORANGE, points=anneau))
+            out.append(spec("LINE_STRIP", "halo", 1, echelle=(0.006 * self.fin, 0, 0), rgba=ORANGE, points=anneau))
         else:
             out.append(spec("CYLINDER", "halo", 0, action=2))
             out.append(spec("LINE_STRIP", "halo", 1, action=2))
@@ -554,7 +513,10 @@ def ligne_etat(t, e_mm, st, perturbe, pert, tour=None, mot="tour"):
     else:
         txt = (f"{mot} {tour[0]}/{tour[1]} | " if tour else "") + f"t = {vir(t, '.1f')} s | erreur {vir(e_mm, '.1f')} mm"
     if perturbe:
-        txt += ("\nSOUFFLER MAINTENANT" if (pert or {}).get("cue") else "\nPERTURBATION : " + texte_pert(pert))   # 2e ligne : une seule deborderait de l'arene
+        if (pert or {}).get("ressenti"):
+            txt += "\nPERTURBATION RESSENTIE"
+        else:
+            txt += ("\nSOUFFLER MAINTENANT" if (pert or {}).get("cue") else "\nPERTURBATION : " + texte_pert(pert))   # 2e ligne : une seule deborderait de l'arene
     return txt
 
 
@@ -882,6 +844,15 @@ def parse():
     ap.add_argument("--texte-ascii", action="store_true", help=argparse.SUPPRESS)          # ancienne option : c'est desormais le comportement par defaut
     ap.add_argument("--arene", type=float, default=1.6, help="cote de l'arene jaune (m)")
     ap.add_argument("--vue", choices=["incline", "haut"], default="incline", help="camera initiale de RViz")
+    ap.add_argument("--signal-souffleur", action="store_true",
+                    help="affiche aussi l'HORAIRE des rafales (anneau et texte SOUFFLER MAINTENANT) : aide pour la personne qui souffle ; "
+                         "par defaut, RIEN n'est marque tant que le robot ne ressent pas la perturbation")
+    ap.add_argument("--seuil-w", type=float, default=0.15, help="perturbation ressentie : seuil de |dh_w| (rad/s), releve automatiquement si le bruit est plus fort")
+    ap.add_argument("--base", type=float, nargs=2, default=[1.0, 4.0], metavar=("T0", "T1"),
+                    help="perturbation ressentie : fenetre (s de suivi) ou le bruit de l'estimation est mesure, sans souffle ; defaut 1 4. "
+                         "Essai a depart decale : une fenetre APRES la convergence (ex. --base 9 12) ; rien n'est detecte avant T0")
+    ap.add_argument("--seuil-v", type=float, default=0.03, help="perturbation ressentie : seuil de |dh_v| (m/s), releve automatiquement si le bruit est plus fort")
+    ap.add_argument("--fin", type=float, default=FIN_DEFAUT, help="facteur sur TOUTES les largeurs de traits (defaut 0,5 : moitie de la version 5 ; 1 = version 5 ; 0,35 = encore plus fin)")
     ap.add_argument("--largeur", type=float, default=LARGEUR_BLEU, help="largeur de la bande bleue de la trajectoire (m)")
     ap.add_argument("--largeur-trace", type=float, default=LARGEUR_ROUGE, help="largeur de la trace rouge (m) ; plus fine que la bande bleue "
                                                                                 "elle reste dedans, plus large elle la recouvre")
@@ -923,6 +894,8 @@ class Appli:
         self.trace = Trace()
         self.pose = None                                              # (x, y, phi) dans "map"
         self.ligne, self.perturbe = "", False
+        self.evenements = []                                          # positions (x, y de "map") ou une perturbation a COMMENCE
+        self._init_ressenti()
         self.static_specs, self.envoyer_statique, self.t_stat = [], False, 0.0
         self.pret_affiche, self.t_msg = False, 0.0
         self.serie = self.cfg_fichier = None
@@ -961,8 +934,10 @@ class Appli:
         if not (a.rejouer or a.previsu):
             cfg = dict(cfg)
             cfg["marques"] = parse_marques(a.marque, cfg["start"])
-        self.decor = Decor(cfg, a.arene, a.largeur, a.largeur_trace, a.avec_lidar, self.pieces)
+        self.decor = Decor(cfg, a.arene, a.largeur, a.largeur_trace, a.avec_lidar, self.pieces, a.fin)
         self.trace, self.n_trace = Trace(), 0
+        self.evenements = []
+        self._init_ressenti()
         self.conv.oublier_trace()
         d = self.decor
         x, y, ph = d.pose_carte(*(cfg.get("pose0") or cfg["start"]))
@@ -975,6 +950,8 @@ class Appli:
         self.wait_go = bool((cfg.get("params") or {}).get("wait_go"))
         self.pret_affiche = False
         print("Trajectoire recue : " + d.titre, flush=True)
+        print("Perturbation : " + ("l'horaire du souffleur est affiche (--signal-souffleur)." if a.signal_souffleur else
+              "marquee en orange SEULEMENT si le robot la ressent (estimation de l'observateur au-dessus du seuil)."), flush=True)
 
     def publier_tf_defaut(self):
         """map -> odom = identite, en attendant la configuration du nœud (remplacee des qu'elle arrive)."""
@@ -1001,7 +978,12 @@ class Appli:
         self.trace.ajouter(x, y)
         tr = d.get("st") == "TRACK" and d.get("ts", -1) >= 0 and d.get("xe") is not None
         e = 1000.0 * math.hypot(d["xe"], d["ye"]) if tr else 0.0
-        self.perturbe = bool(d.get("pert"))
+        if self.a.signal_souffleur:
+            self._maj_perturbe(bool(d.get("pert")))                    # option : horaire du souffleur (aide), pas une mesure
+            self.mode_pert = dict(self.decor.pert or {})
+        else:
+            self._maj_perturbe(self._ressent(d, tr))                   # par defaut : seulement ce que le robot RESSENT
+            self.mode_pert = dict(self.decor.pert or {}, cue=False, ressenti=True)
         self.t_etat, self.interrompu = time.monotonic(), False
         if tr:
             self.n_e, self.s_e, self.m_e, self.ts = self.n_e + 1, self.s_e + e, max(self.m_e, e), d["ts"]
@@ -1011,8 +993,60 @@ class Appli:
             self.perturbe = False
             self.ligne = ligne_fin(self.s_e / max(self.n_e, 1), self.m_e)
         else:
-            self.ligne = ligne_etat(d.get("ts", 0.0), e, d.get("st", "TRACK"), self.perturbe, self.decor.pert,
+            self.ligne = ligne_etat(d.get("ts", 0.0), e, d.get("st", "TRACK"), self.perturbe, self.mode_pert,
                                     self.decor.tours(d["ts"]) if tr else None, self.decor.mot_tour)
+
+    def _init_ressenti(self):
+        self.ressent, self.n_haut, self.n_bas, self.base, self.dh_absent_dit = False, 0, 0, [], False
+        self.seuil_v, self.seuil_w = self.a.seuil_v, self.a.seuil_w
+        self.mode_pert = {}
+
+    def _ressent(self, d, tr):
+        """Perturbation RESSENTIE par le robot : estimation de l'observateur dh = [v (m/s), w (rad/s)] au-dessus d'un seuil
+        (2 pas de suite pour s'allumer, 3 pas sous la moitie du seuil pour s'eteindre). Ni l'horaire ni le signal du souffleur
+        ne sont utilises. Le seuil est releve si le bruit de l'estimation, mesure de 1 a 4 s de suivi, est plus fort (mediane + 6 ecarts MAD)."""
+        if not tr:
+            return False
+        dh = d.get("dh")
+        if dh is None:
+            if not self.dh_absent_dit:
+                self.dh_absent_dit = True
+                print("Pas d'estimation de perturbation dans l'etat du noeud (boucle interne sans observateur, ou ancien tracking_node.py) : "
+                      "rien ne sera marque en orange.", flush=True)
+            return False
+        ts = float(d.get("ts", -1.0))
+        if ts < self.a.base[0]:
+            return False
+        av, aw = abs(float(dh[0])), abs(float(dh[1]))
+        if ts < self.a.base[1] and not self.ressent:
+            self.base.append((av, aw))
+            if len(self.base) >= 20:
+                b = np.array(self.base)
+                for j, (plancher, plafond) in enumerate(((self.a.seuil_v, 0.08), (self.a.seuil_w, 0.5))):
+                    med = float(np.median(b[:, j]))
+                    mad = 1.4826 * float(np.median(np.abs(b[:, j] - med)))
+                    seuil = min(max(plancher, med + 6.0 * mad), plafond)
+                    if j == 0:
+                        self.seuil_v = seuil
+                    else:
+                        self.seuil_w = seuil
+        depasse = av > self.seuil_v or aw > self.seuil_w
+        bas = av < 0.5 * self.seuil_v and aw < 0.5 * self.seuil_w
+        if not self.ressent:
+            self.n_haut = self.n_haut + 1 if depasse else 0
+            if self.n_haut >= 2:
+                self.ressent, self.n_bas = True, 0
+        else:
+            self.n_bas = self.n_bas + 1 if bas else 0
+            if self.n_bas >= 3:
+                self.ressent, self.n_haut = False, 0
+        return self.ressent
+
+    def _maj_perturbe(self, nouveau):
+        """Memorise l'etat de la perturbation ; au DEBUT de chacune (front montant), garde la position du robot a cet instant."""
+        if nouveau and not self.perturbe and self.pose is not None:
+            self.evenements.append((self.pose[0], self.pose[1]))
+        self.perturbe = bool(nouveau)
 
     # --- depart sur signal
     def entree(self):
@@ -1056,7 +1090,7 @@ class Appli:
             self.pub.publish(self.conv.tableau(self.static_specs, effacer_tout=self.envoyer_statique))
             self.envoyer_statique, self.t_stat = False, now
         if self.pose is not None:
-            self.pub.publish(self.conv.tableau(self.decor.dynamique(self.pose, self.trace.pts, self.ligne, self.perturbe, self.fini)))
+            self.pub.publish(self.conv.tableau(self.decor.dynamique(self.pose, self.trace.pts, self.ligne, self.perturbe, self.fini, self.evenements)))
         if not self.pret_affiche and self.pose is not None and self.a.depart and self.wait_go:
             self.pret_affiche = True
             print("\n" + "=" * 70 + "\n PRET : trajectoire et robot affiches dans RViz.\n"
@@ -1081,7 +1115,7 @@ class Appli:
             self.trace.ajouter(xm, ym)
             self.n_trace += 1
         i = max(0, k - 1)
-        self.perturbe = d.perturbation_a(tt)
+        self._maj_perturbe(d.perturbation_a(tt))
         self.ligne = ligne_etat(tt, s.e[i], "TRACK", self.perturbe, d.pert, d.tours(tt), d.mot_tour)
         self.fini = t >= fin
         if self.fini:
@@ -1089,7 +1123,7 @@ class Appli:
             self.ligne = ligne_fin(sum(s.e) / len(s.e), max(s.e))
         if t > fin + 3.0:
             if self.a.boucle:
-                self.t_lect, self.trace, self.n_trace, self.fini = 0.0, Trace(), 0, False
+                self.t_lect, self.trace, self.n_trace, self.fini, self.evenements = 0.0, Trace(), 0, False, []
                 self.conv.oublier_trace()
             else:
                 self.serie = None
@@ -1117,6 +1151,29 @@ def lancer_rviz(chemin):
         return None
     log = open("rviz2.log", "w")
     p = subprocess.Popen(["rviz2", "-d", chemin], stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(30):                                   # RViz qui plante au demarrage : on le dit au lieu d'annoncer « ouvert »
+        time.sleep(0.1)
+        if p.poll() is not None:
+            break
+    if p.poll() is not None:
+        log.flush()
+        try:
+            fin = open("rviz2.log").read().strip().splitlines()[-12:]
+        except OSError:
+            fin = []
+        print(f"!! RViz2 s'est ferme des le demarrage (code {p.returncode}). Fin de rviz2.log :", flush=True)
+        for ligne in fin:
+            print("   " + ligne, flush=True)
+        try:
+            tout = open("rviz2.log").read()
+        except OSError:
+            tout = ""
+        if "OpenGL" in tout or "GLX" in tout:
+            print("!! Cause probable : RViz n'obtient pas de contexte OpenGL (pilote graphique / session). Essai : "
+                  "LIBGL_ALWAYS_SOFTWARE=1 python3 rviz_suivi.py   (rendu logiciel, plus lent mais fiable)", flush=True)
+        print("!! Le visualiseur continue SANS RViz (rien n'est affiche, rien n'est commande). "
+              "Essai a la main dans un autre terminal : rviz2 -d " + chemin, flush=True)
+        return None
     print(f"RViz2 ouvert (configuration {chemin}, messages dans rviz2.log).", flush=True)
     return p
 

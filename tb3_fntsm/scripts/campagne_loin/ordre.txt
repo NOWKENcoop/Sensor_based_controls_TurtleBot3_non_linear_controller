@@ -1,0 +1,16 @@
+11:45:29 bloc 01 : loin10 fntsm_dob;loin10 fntsm;loin10 sans;loin10_pousse sans;loin10_pousse fntsm_dob;loin10_pousse fntsm;
+11:52:45 bloc 02 : loin10_pousse fntsm;loin10 fntsm_dob;loin10 fntsm;loin10 sans;loin10_pousse fntsm_dob;loin10_pousse sans;
+11:59:25 bloc 03 : loin10 fntsm;loin10_pousse fntsm_dob;loin10_pousse fntsm;loin10 sans;loin10 fntsm_dob;loin10_pousse sans;
+12:07:01 bloc 04 : loin10_pousse fntsm;loin10 fntsm;loin10 sans;loin10_pousse fntsm_dob;loin10_pousse sans;loin10 fntsm_dob;
+12:19:31 bloc 05 : loin10_pousse fntsm_dob;loin10_pousse fntsm;loin10 sans;loin10_pousse sans;loin10 fntsm;loin10 fntsm_dob;
+12:37:52 bloc 01 : loin10 sans;loin10 fntsm;loin10_pousse fntsm_dob;loin10_pousse fntsm;loin10_pousse sans;loin10 fntsm_dob;
+12:48:54 bloc 01 : loin10 sans;loin10 fntsm;loin10_pousse fntsm_dob;loin10 fntsm_dob;loin10_pousse fntsm;loin10_pousse sans;
+12:49:50 bloc 02 : loin10_pousse fntsm;loin10 fntsm_dob;loin10 fntsm;loin10 sans;loin10_pousse fntsm_dob;loin10_pousse sans;
+12:52:18 bloc 03 : loin10 fntsm_dob;loin10_pousse sans;loin10_pousse fntsm_dob;loin10 sans;loin10 fntsm;loin10_pousse fntsm;
+12:54:58 bloc 04 : loin10 fntsm_dob;loin10_pousse fntsm;loin10 sans;loin10 fntsm;loin10_pousse fntsm_dob;loin10_pousse sans;
+12:57:29 bloc 05 : loin10_pousse fntsm_dob;loin10 sans;loin10_pousse fntsm;loin10 fntsm_dob;loin10_pousse sans;loin10 fntsm;
+13:05:41 bloc 01 : loin10_pousse fntsm;loin10 sans;loin10 fntsm;loin10 fntsm_dob;loin10_pousse fntsm_dob;loin10_pousse sans;
+13:10:19 bloc 02 : loin10 fntsm_dob;loin10_pousse sans;loin10_pousse fntsm_dob;loin10 sans;loin10 fntsm;loin10_pousse fntsm;
+13:10:19 bloc 03 : loin10 fntsm;loin10_pousse fntsm_dob;loin10_pousse fntsm;loin10 sans;loin10 fntsm_dob;loin10_pousse sans;
+13:10:19 bloc 04 : loin10 fntsm;loin10 sans;loin10_pousse fntsm;loin10 fntsm_dob;loin10_pousse sans;loin10_pousse fntsm_dob;
+13:10:19 bloc 05 : loin10 fntsm_dob;loin10 fntsm;loin10_pousse fntsm;loin10_pousse fntsm_dob;loin10 sans;loin10_pousse sans;

@@ -1,0 +1,11 @@
+[WARN] [1796754902.897027880] [tracking_node]: MODE REPERE : horaire de perturbation signale seulement, RIEN n'est applique a la commande ([12.0, 27.0) s de suivi)
+[INFO] [1796754902.898282274] [tracking_node]: tracking_node pret : attend /odom
+[INFO] [1796754903.949630206] [tracking_node]: publication sur /cmd_vel en Twist
+[INFO] [1796754903.950136458] [tracking_node]: DEPART DECALE : debut de trajectoire a +10.0 cm devant, +10.0 cm a gauche, +0.0 deg de cap par rapport au robot
+[INFO] [1796754903.950490737] [tracking_node]: trajectoire eight ancree en (1.34, 1.41, 13 deg), mode article, saturation roues 0.20 m/s, quant_mode sd, boucle interne fntsm_dob (corr_tau 0.2, dvd_tau 0.3, dob_tau 0.3)
+[INFO] [1796754903.953193743] [tracking_node]: depart decale : le robot est HORS de la surface delimitee par la trajectoire, a 10.1 cm de la trajectoire (point le plus proche)
+[INFO] [1796754903.955080902] [tracking_node]: /cmd_vel : abonne detecte apres 0.00 s
+[WARN] [1796754916.549291081] [tracking_node]: SOUFFLER : rafale 1 (t = 12.1 s de suivi)
+[INFO] [1796754931.500210625] [tracking_node]: fin de la rafale
+[INFO] [1796754935.949121402] [tracking_node]: duree atteinte : robot arrete, log ecrit dans demo_huit/loin10_souffle__fntsm_dob__01.csv
+[INFO] [1796754937.450641438] [tracking_node]: noeud termine, vitesse nulle envoyee

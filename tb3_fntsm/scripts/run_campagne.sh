@@ -7,11 +7,16 @@
 #   CASES="gain_w biais_w" CONFIGS="sans fntsm fntsm_dob dob" ./run_campagne.sh 5 campagne_B
 #   DRY=1 bash run_campagne.sh 1               # affiche les commandes sans lancer le robot
 #   PAUSE=0 ./run_campagne.sh               # pas de pause entre les blocs
+#   TOURS=1 ./run_campagne.sh ...            # UN SEUL tour du cercle (15,7 s) ou UN SEUL huit (31,4 s) par essai (defaut : 3 tours / 2 huits) ; un dossier = un nombre de tours
+#   LIEN=0 ./run_campagne.sh ...             # sans la verification de la liaison /odom avant chaque essai (verif_lien.py ; defaut : verification)
+#   VIZ=1 ./run_campagne.sh ...              # le noeud publie pour RViz (python3 rviz_suivi.py dans un autre terminal ; ne commande pas le robot)
 #   FORME=huit CASES="chocs_w nominal" ./run_campagne.sh 3 campagne_huit   # LE HUIT au lieu du cercle (2 huits, 62,8 s, zone libre 1,2 m x 1,2 m)
 #                                           # un dossier ne melange pas les formes : il en garde la trace dans <dossier>/forme.txt
 #   KY=100 KPHI=15 CASES="chocs_fort" ./run_campagne.sh 3 campagne_g100     # gains de la boucle EXTERNE (Kanayama) plus forts : le robot revient plus
 #                                           # vite sur la trajectoire apres chaque choc (defaut : KY=30 KPHI=6, gains d'origine) ; un dossier = un jeu de gains
 #                                           # (gains.txt) ; ne comparer les configurations (sans, fntsm, ...) qu'AVEC LES MEMES gains
+#   ORDRE_FIXE=1 ENTREE=1 ...               # DEMONSTRATION : pas de melange aleatoire (ordre = CASES puis CONFIGS, tel qu'ecrit) et une pause AVANT chaque essai
+#                                           # (« Entree pour lancer ») pour replacer le robot, lancer la video, annoncer la scene
 #   SOL=1 CASES="tapis" ./run_campagne.sh 3 campagne_tapis   # etape 10 : apres CHAQUE essai, le script demande
 #                                           # l'ecart mesure au sol (mm), l'ecrit dans ecarts_sol.csv, puis attend
 #                                           # que le robot soit replace sur son repere de depart
@@ -23,7 +28,18 @@
 #            chocs_moy | chocs_fort                              (chocs REPETES PLUS FORTS, visibles dans RViz : +0,6 rad/s | +1,0 rad/s sur w pendant 1 s,
 #                                                                 toutes les 4 s des 5 s ; "fort" : jusqu'a ~10 cm d'ecart sans boucle interne)
 #            souffle_rafales                                     (souffleur Makita tenu a la main : le noeud SIGNALE 11 rafales de 1 s
-#                                                                 toutes les 4 s (messages SOUFFLER, anneau orange dans RViz), n'applique rien)
+#                                                                 toutes les 4 s, n'applique rien ; chaque signal est recopie dans CE terminal
+#                                                                 avec un bip ">>> SOUFFLER : rafale k" ; anneau orange dans RViz avec VIZ=1)
+#            souffle_libre                                       (souffleur Makita, rafales a des instants LIBRES et irregulieres, comme le vent : le noeud n'ouvre qu'une
+#                                                                 fenetre « SOUFFLER LIBREMENT ... STOP » de 5 s a (duree - 2 s), n'applique rien ; DIST=<distance en m> obligatoire ;
+#                                                                 cercle ou huit ; le nombre de rafales est demande apres l'essai -> poussees.csv)
+#            loin10 | loin10_pousse | loin10_souffle             (DEPART DECALE, etape 10 bis, HUIT SEULEMENT : le robot demarre a 10 cm devant et 10 cm a gauche
+#                                                                 du debut de sa trajectoire, HORS de la surface du huit, et la rejoint ; mode article.
+#                                                                 loin10 : rien d'autre. loin10_pousse : en plus, POUSSEES AU PIED de 12 a 27 s, a des instants
+#                                                                 libres (le noeud signale seulement l'ouverture de la fenetre, rien n'est applique).
+#                                                                 loin10_souffle : en plus, souffleur Makita a des instants LIBRES de 12 a 27 s (fenetre signalee ;
+#                                                                 DIST=<distance en m> obligatoire : le robot doit etre replace sur son repere AVANT CHAQUE essai.
+#                                                                 FORME=huit TOURS=1 CASES="loin10 loin10_pousse" ./run_campagne.sh 5 campagne_loin)
 #            charge | tapis | seuil | souffle | poussee          (perturbations PHYSIQUES, etape 10 : mettre en place
 #            la perturbation AVANT de lancer, un seul cas physique par lancement :  CASES="tapis" ./run_campagne.sh 3 camp_tapis)
 # Configs  : sans | ff | fntsm | dob | fntsm_dob   (inner_loop du noeud ; sans = aucune boucle interne)
@@ -43,7 +59,15 @@ PAUSE=${PAUSE:-1}
 DRY=${DRY:-0}
 GAP=${GAP:-6}                       # s d'attente apres chaque essai (le robot s'arrete, la pose se stabilise)
 SOL=${SOL:-0}                       # 1 : invite a saisir l'ecart de fermeture mesure au sol apres chaque essai
+ORDRE_FIXE=${ORDRE_FIXE:-0}         # 1 : ordre des essais = CASES puis CONFIGS tel qu'ecrit (demonstration) ; 0 : melange aleatoire dans chaque bloc (campagne)
+ENTREE=${ENTREE:-0}                 # 1 : pause « Entree pour lancer » avant CHAQUE essai (demonstration : replacer le robot, lancer la video) ; les cas loin10* la font toujours
+LIEN=${LIEN:-1}                     # 1 : avant CHAQUE essai, verif_lien.py mesure la liaison /odom (>= 18 Hz, trou <= 0,15 s) et attend qu'elle soit bonne ; 0 : sans
+TTY_DEV=${TTY_DEV:-/dev/tty}        # clavier pour les questions du script (change seulement pour les tests)
+VIZ=${VIZ:-0}                       # 1 : le noeud publie /tracking/config et /tracking/state (rviz_suivi.py, lance dans un autre terminal,
+                                    #     montre alors le robot, la trace et, pour souffle_rafales, l'anneau orange SOUFFLER MAINTENANT)
+DIST=${DIST:-}                      # loin10_souffle : distance buse-robot (m) choisie a l'essai par paliers ; un dossier = une distance (souffleur_distance.txt)
 FORME=${FORME:-cercle}              # cercle | huit
+TOURS=${TOURS:-}                    # nombre de tours (cercle, 15,7 s chacun) ou de huits (31,4 s chacun) par essai ; defaut : 3 (cercle) / 2 (huit)
 KY=${KY:-30.0}                      # gain ky de la boucle externe (Kanayama) : rattrapage de l'ecart lateral
 KPHI=${KPHI:-6.0}                   # gain kphi : rattrapage de l'ecart de cap
 for g in KY KPHI; do                # rclpy refuse un entier pour un parametre decimal : 100 -> 100.0
@@ -76,16 +100,32 @@ if [ -n "$GAINS_DOSSIER" ] && [ "$GAINS_DOSSIER" != "$GAINS" ]; then
 fi
 if [ "$DRY" != "1" ]; then echo "$FORME" > "$OUT/forme.txt"; echo "$GAINS" > "$OUT/gains.txt"; fi
 
+if [ "$FORME" = "huit" ]; then PER=31.4; TOURS_DEF=2; else PER=15.7; TOURS_DEF=3; fi
+TOURS=${TOURS:-$TOURS_DEF}
+[[ "$TOURS" =~ ^[1-9][0-9]*$ ]] || { echo "TOURS = '$TOURS' : un entier >= 1 est attendu (ex. TOURS=1 : un seul tour du cercle, ou un seul huit)"; exit 2; }
+DUR=$(awk -v p="$PER" -v n="$TOURS" 'BEGIN{printf "%.1f", p * n}')      # 15,7 s par tour (cercle), 31,4 s par huit : 47,1 s = 3 tours, 62,8 s = 2 huits
+MINL=$(awk -v d="$DUR" 'BEGIN{printf "%d", d * 20 * 0.6}')                # lignes de log minimales d'un essai complet (20 Hz) : en dessous, essai non compte
+# un dossier = un nombre de tours (l'analyse compare les configurations entre elles : melanger 1 et 3 tours la fausserait)
+TOURS_DOSSIER=""
+if [ -s "$OUT/tours.txt" ]; then TOURS_DOSSIER=$(cat "$OUT/tours.txt")
+elif ls "$OUT"/*__*__*.csv > /dev/null 2>&1; then TOURS_DOSSIER=$TOURS_DEF; fi        # anciens dossiers (sans tours.txt) : 3 tours / 2 huits
+if [ -n "$TOURS_DOSSIER" ] && [ "$TOURS_DOSSIER" != "$TOURS" ]; then
+  echo "$OUT contient deja des essais de $TOURS_DOSSIER tour(s) (ici : TOURS=$TOURS) : choisir un autre dossier, ou le meme nombre de tours."; exit 1
+fi
+if [ "$DRY" != "1" ]; then echo "$TOURS" > "$OUT/tours.txt"; fi
+
 if [ "$FORME" = "huit" ]; then
   # 2 huits exacts (62,8 s = 2 x 31,4 s) : le robot revient a son point de depart (anchor:=robot) ; a = 0,4 m, W = 0,2 rad/s (etape 7)
-  B="-p traj:=eight -p anchor:=robot -p a:=0.4 -p W:=0.2 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=62.8 -p quant_mode:=sd -p log_extra:=true"
-  DUREE_ESSAI=78; ZONE="huit de 0,8 m + 0,5 m de marge (zone libre 1,2 m x 1,2 m)"
+  B="-p traj:=eight -p anchor:=robot -p a:=0.4 -p W:=0.2 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
+  DUREE_ESSAI=$(awk -v d="$DUR" 'BEGIN{printf "%d", d + 15.5}'); ZONE="huit de 0,8 m + 0,5 m de marge (zone libre 1,2 m x 1,2 m)"
 else
   # 3 tours exacts (47,1 s) : le robot revient a son point de depart (anchor:=robot), l'arene ne derive pas
-  B="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=47.1 -p quant_mode:=sd -p log_extra:=true"
-  DUREE_ESSAI=62; ZONE="cercle de 0,6 m + 0,5 m de marge"
+  B="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
+  DUREE_ESSAI=$(awk -v d="$DUR" 'BEGIN{printf "%d", d + 15.5}'); ZONE="cercle de 0,6 m + 0,5 m de marge"
 fi
 F="-p corr_tau:=0.2 -p dvd_tau:=0.3"
+T1_LIBRE=$(awk -v d="$DUR" 'BEGIN{printf "%.1f", d - 2.0}')    # souffle_libre : fenetre ouverte de 5 s a (duree - 2 s)
+LOIN="-p mode:=article -p start_dx:=0.10 -p start_dy:=0.10"    # depart decale (anchor:=robot) : debut de trajectoire a 10 cm devant et 10 cm a gauche du robot
 
 case_args() {
   case "$1" in
@@ -103,6 +143,12 @@ case_args() {
     chocs_fort) echo "-p pert_w_bias:=1.0 -p pert_t0:=5.0 -p pert_t1:=1000.0 -p pert_period:=4.0 -p pert_on:=1.0" ;;
     # souffleur Makita tenu a la main : le noeud SIGNALE les rafales (SOUFFLER ...), il n'applique rien
     souffle_rafales) echo "-p pert_cue:=true -p pert_t0:=5.0 -p pert_t1:=1000.0 -p pert_period:=4.0 -p pert_on:=1.0" ;;
+    # souffleur Makita, rafales a des instants LIBRES (irregulieres, comme le vent) : le noeud n'ouvre qu'une FENETRE (SOUFFLER LIBREMENT ... STOP), n'applique rien
+    souffle_libre)  echo "-p pert_cue:=true -p pert_t0:=5.0 -p pert_t1:=$T1_LIBRE" ;;
+    # depart decale (huit) : le robot est a 10,1 cm de la trajectoire, HORS de la surface ; sans perturbation / poussees au pied / souffleur
+    loin10)         echo "$LOIN" ;;
+    loin10_pousse)  echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=27.0" ;;                                   # fenetre de poussees ouverte de 12 a 27 s
+    loin10_souffle) echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=27.0" ;;                                   # souffleur a des instants LIBRES : fenetre ouverte de 12 a 27 s
     *) echo "cas inconnu: $1" >&2; exit 2 ;;
   esac
 }
@@ -119,16 +165,76 @@ cfg_args() {
 
 for c in $CASES; do case_args "$c" > /dev/null || exit 2; done
 for k in $CONFIGS; do cfg_args "$k" > /dev/null || exit 2; done
+LOIN_CAS=0; for c in $CASES; do case "$c" in loin10*) LOIN_CAS=1 ;; esac; done
+if [ "$LOIN_CAS" = "1" ] && [ "$FORME" != "huit" ]; then
+  echo "Les cas loin10* se font sur le HUIT (depart decale de 10 cm, hors de la surface du huit) : FORME=huit TOURS=1 ..."; exit 2
+fi
+if [[ " $CASES " == *" loin10_souffle "* || " $CASES " == *" souffle_libre "* ]]; then
+  [[ "$DIST" =~ ^[0-9]+([.,][0-9]+)?$ ]] || { echo "souffle_libre / loin10_souffle : donner la distance buse-robot choisie a l'essai par paliers, en metres (ex. DIST=2.0)."; exit 2; }
+  DIST=${DIST//,/.}
+  if [ -s "$OUT/souffleur_distance.txt" ] && [ "$(cat "$OUT/souffleur_distance.txt")" != "$DIST" ]; then
+    echo "$OUT contient deja des essais au souffleur a $(cat "$OUT/souffleur_distance.txt") m (ici : DIST=$DIST) : choisir un autre dossier, ou la meme distance."; exit 1
+  fi
+  if [ "$DRY" != "1" ]; then echo "$DIST" > "$OUT/souffleur_distance.txt"; fi
+fi
 
 NC=$(echo $CASES | wc -w); NK=$(echo $CONFIGS | wc -w)
 TOTAL=$((N * NC * NK)); DONE=0; NFAIL=0
-echo "campagne : $N blocs x $NC cas x $NK configs = $TOTAL essais, duree estimee ~$((TOTAL * DUREE_ESSAI / 60)) min (forme : $FORME, gains $GAINS, dossier $OUT)"
+echo "campagne : $N blocs x $NC cas x $NK configs = $TOTAL essais, duree estimee ~$((TOTAL * DUREE_ESSAI / 60)) min (forme : $FORME x $TOURS ($DUR s), gains $GAINS, dossier $OUT)"
 RUNNING=0                           # 1 pendant qu'un essai tourne : un essai interrompu ne doit pas compter comme fait
-trap 'echo; if [ "$RUNNING" = "1" ] && [ -n "${f:-}" ] && [ -e "$f" ]; then mkdir -p "$OUT/incidents"; mv -f "$f" "$OUT/incidents/$(basename "$f" .csv)_interrompu_$(date +%H%M%S).csv"; echo "essai en cours interrompu : log range dans $OUT/incidents/ (il sera refait a la reprise)"; fi; echo "interrompu (les essais finis sont conserves : relancer la meme commande pour reprendre)"; exit 130' INT
+trap 'echo; touch "$OUT/.fin_essai" 2>/dev/null; if [ "$RUNNING" = "1" ] && [ -n "${f:-}" ] && [ -e "$f" ]; then mkdir -p "$OUT/incidents"; mv -f "$f" "$OUT/incidents/$(basename "$f" .csv)_interrompu_$(date +%H%M%S).csv"; echo "essai en cours interrompu : log range dans $OUT/incidents/ (il sera refait a la reprise)"; fi; echo "interrompu (les essais finis sont conserves : relancer la meme commande pour reprendre)"; exit 130' INT
+
+# Liaison /odom : mesure de 6 s avant chaque essai (verif_lien.py ne commande rien). Si elle est insuffisante (robot trop loin du PC, Wi-Fi charge),
+# on peut deplacer le robot ou le PC et mesurer a nouveau (Entree) : le robot peut ainsi etre eloigne ou rapproche a volonte, l'essai ne part que si la liaison est bonne.
+# Mesure impossible (ROS absent, erreur) : on continue avec un avertissement ; le noeud garde de toute facon son arret de securite (/odom fige 1 s).
+lien_ok() {
+  [ "$LIEN" = "1" ] && [ "$DRY" != "1" ] && [ -f verif_lien.py ] || return 0
+  local rc
+  while true; do
+    python3 verif_lien.py; rc=$?
+    case $rc in
+      0) return 0 ;;
+      2) echo "   (verification de la liaison impossible : on continue ; le noeud arrete le robot si /odom se fige 1 s)"; return 0 ;;
+      *) read -r -p "   Rapprocher le robot (ou le PC / le point d'acces), puis Entree pour mesurer a nouveau (Ctrl+C = arreter) " _ < "$TTY_DEV" || return 1 ;;
+    esac
+  done
+}
+
+# Cas souffle_rafales : le noeud ecrit ses messages dans $OUT/.dernier_noeud.log (pas a l'ecran). Cette fonction, lancee en
+# arriere-plan pendant l'essai, recopie dans CE terminal chaque signal "SOUFFLER : rafale k" (avec un bip) ; elle s'arrete
+# quand le fichier $OUT/.fin_essai apparait. Elle ne commande rien.
+cue_watch() {
+  local vu=0 n ligne pat="SOUFFLER"
+  [ -n "${CUE_TYPE:-}" ] && pat="SOUFFLER|fin de la rafale"                 # fenetre libre (pied ou souffleur) : on signale aussi la FIN de la fenetre
+  while [ ! -e "$OUT/.fin_essai" ]; do
+    n=$(grep -cE "$pat" "$OUT/.dernier_noeud.log" 2>/dev/null); n=${n:-0}
+    while [ "$vu" -lt "$n" ]; do
+      vu=$((vu + 1))
+      ligne=$(grep -E "$pat" "$OUT/.dernier_noeud.log" | sed -n "${vu}p" | sed 's/^.*SOUFFLER/SOUFFLER/')
+      if [ "${CUE_TYPE:-}" = "pousse" ]; then
+        case "$ligne" in
+          SOUFFLER*) ligne="POUSSER : fenetre ouverte (12 a 27 s) : plusieurs poussees au pied, a des instants varies" ;;
+          *)         ligne="STOP : fin des poussees" ;;
+        esac
+      elif [ "${CUE_TYPE:-}" = "souffle" ]; then
+        case "$ligne" in
+          SOUFFLER*) ligne="SOUFFLER LIBREMENT : fenetre ouverte (${FEN_T0} a ${FEN_T1} s) : rafales de 0,5 a 2 s, irregulieres, a des instants varies" ;;
+          *)         ligne="STOP : fin du souffle" ;;
+        esac
+      fi
+      printf '\a   >>> %s\n' "$ligne"
+    done
+    sleep 0.1
+  done
+}
 
 for rep in $(seq 1 "$N"); do
   R=$(printf "%02d" "$rep")
-  ITEMS=$(for c in $CASES; do for k in $CONFIGS; do echo "$c $k"; done; done | shuf)
+  if [ "$ORDRE_FIXE" = "1" ]; then
+    ITEMS=$(for c in $CASES; do for k in $CONFIGS; do echo "$c $k"; done; done)
+  else
+    ITEMS=$(for c in $CASES; do for k in $CONFIGS; do echo "$c $k"; done; done | shuf)
+  fi
   echo "===== bloc $R / $N : ordre $(echo "$ITEMS" | tr ' ' ':' | tr '\n' ' ')"
   echo "$(date +%H:%M:%S) bloc $R : $(echo "$ITEMS" | tr '\n' ';')" >> "$OUT/ordre.txt"
   if [ "$PAUSE" = "1" ] && [ "$DRY" != "1" ]; then
@@ -138,14 +244,52 @@ for rep in $(seq 1 "$N"); do
     [ -z "$c" ] && continue
     f="$OUT/${c}__${k}__${R}.csv"
     DONE=$((DONE + 1))
-    if [ -s "$f" ] && [ "$(wc -l < "$f")" -gt 300 ]; then echo "[$DONE/$TOTAL] $f deja fait"; continue; fi
+    if [ -s "$f" ] && [ "$(wc -l < "$f")" -gt "$MINL" ]; then echo "[$DONE/$TOTAL] $f deja fait"; continue; fi
     cmd="python3 tracking_node.py --ros-args $B $(case_args "$c") $(cfg_args "$k") -p log_path:=$f"
+    [ "$VIZ" = "1" ] && cmd="$cmd -p viz:=true"
     echo "[$DONE/$TOTAL] $c / $k"
     if [ "$DRY" = "1" ]; then echo "   $cmd"; continue; fi
+    case "$c" in
+      loin10*)
+        # le noeud ancre la trajectoire sur la pose du robot AU LANCEMENT : sans replacement, le depart derive d'un essai a l'autre (et sort de la zone libre)
+        case "$c" in
+          loin10_pousse)  echo "   Poussees : a partir du signal POUSSER (12 s), 4 a 6 poussees du pied, a des instants varies (jamais deux a moins de 2 s), STOP a 27 s ;"
+                          echo "   meme personne, meme pied, force moderee, la meme a chaque essai ; compter les poussees. RESTER A PLUS DE 50 CM DU ROBOT ET NE PAS LE TOUCHER avant le signal (8 essais sur 15 ont eu un depart perturbe le 08/12)." ;;
+          loin10_souffle) echo "   Souffleur a $DIST m (jet a ~10 cm du sol, vise le robot) : a partir du signal SOUFFLER LIBREMENT (12 s) jusqu'a STOP (27 s), des rafales de 0,5 a 2 s,"
+                          echo "   irregulieres, a des instants varies (jamais deux a moins de 2 s), comme le vent ; compter les rafales. RESTER A PLUS DE 50 CM DU ROBOT avant le signal." ;;
+        esac
+        read -r -p "   Robot sur son repere de depart (cap vers l'avant du huit), immobile, personne ne le touche. Entree pour lancer (Ctrl+C = arreter) " _ < "$TTY_DEV" \
+          || { echo "   CAMPAGNE ARRETEE : pas de clavier pour confirmer le replacement du robot."; exit 5; } ;;
+    esac
+    if [ "$c" = "souffle_libre" ]; then
+      echo "   Souffleur a $DIST m (jet a ~10 cm du sol, vise le robot) : a partir du signal SOUFFLER LIBREMENT (5 s) jusqu'a STOP ($T1_LIBRE s), des rafales de 0,5 a 2 s,"
+      echo "   irregulieres, a des instants varies (jamais deux a moins de 2 s), comme le vent ; compter les rafales. RESTER A PLUS DE 50 CM DU ROBOT avant le signal."
+    fi
+    if [ "$ENTREE" = "1" ]; then
+      case "$c" in
+        loin10*) ;;                                                                 # deja demande ci-dessus
+        *) read -r -p "   Robot replace sur son repere, camera prete. Entree pour lancer l'essai (Ctrl+C = arreter) " _ < "$TTY_DEV" \
+             || { echo "   CAMPAGNE ARRETEE : pas de clavier pour confirmer le lancement."; exit 5; } ;;
+      esac
+    fi
+    lien_ok || { echo "   CAMPAGNE ARRETEE : liaison /odom insuffisante et pas de clavier pour recommencer la mesure."; exit 5; }
     RUNNING=1
+    CW=""
+    if [ "$c" = "souffle_rafales" ] || [ "$c" = "souffle_libre" ] || [ "$c" = "loin10_souffle" ] || [ "$c" = "loin10_pousse" ]; then
+      rm -f "$OUT/.fin_essai"; : > "$OUT/.dernier_noeud.log"
+      CUE_TYPE=""; FEN_T0=""; FEN_T1=""
+      case "$c" in
+        loin10_pousse)  CUE_TYPE=pousse ;;
+        loin10_souffle) CUE_TYPE=souffle; FEN_T0=12; FEN_T1=27 ;;
+        souffle_libre)  CUE_TYPE=souffle; FEN_T0=5;  FEN_T1=$T1_LIBRE ;;
+      esac
+      cue_watch &                                                                   # signaux SOUFFLER / POUSSER affiches ici pendant l'essai
+      CW=$!
+    fi
     timeout -s INT -k 15 150 $cmd > "$OUT/.dernier_noeud.log" 2>&1 < /dev/null    # INT : le noeud envoie ses zeros avant de quitter
     rc=$?
     RUNNING=0
+    if [ -n "$CW" ]; then touch "$OUT/.fin_essai"; wait "$CW" 2>/dev/null; fi
     if [ $rc -eq 3 ]; then
       # arret de securite du noeud : /odom s'est fige en cours d'essai (robot arrete par le noeud)
       mkdir -p "$OUT/incidents"; stamp=$(date +%d%m_%H%M%S)
@@ -157,7 +301,7 @@ for rep in $(seq 1 "$N"); do
       echo "   (redemarrer le robot si besoin), puis relancer la MEME commande : les essais finis sont conserves."
       exit 3
     fi
-    if [ $rc -ne 0 ] || [ "$(wc -l < "$f" 2>/dev/null || echo 0)" -le 300 ]; then
+    if [ $rc -ne 0 ] || [ "$(wc -l < "$f" 2>/dev/null || echo 0)" -le "$MINL" ]; then
       echo "   ECHEC (code $rc) : voir $OUT/.dernier_noeud.log ; essai non compte"; rm -f "$f"
       tail -3 "$OUT/.dernier_noeud.log"
       NFAIL=$((NFAIL + 1))
@@ -171,6 +315,14 @@ for rep in $(seq 1 "$N"); do
             | awk '/^x:/{x=$2} /^y:/{y=$2} END{if (x != "") print x "," y}')
       [ -n "$fin" ] && echo "$c,$k,$R,$fin" >> "$OUT/odom_final.csv"
     fi
+    if [ "$c" = "loin10_pousse" ] || [ "$c" = "souffle_libre" ] || [ "$c" = "loin10_souffle" ]; then
+      qui="poussees"; [ "$c" != "loin10_pousse" ] && qui="rafales"
+      read -r -p "   Nombre de $qui donne(es) (vide = non note) : " np < "$TTY_DEV" || np=""
+      if [[ "$np" =~ ^[0-9]+$ ]]; then
+        [ -f "$OUT/poussees.csv" ] || echo "cas,config,rep,n_poussees" > "$OUT/poussees.csv"
+        echo "$c,$k,$R,$np" >> "$OUT/poussees.csv"
+      fi
+    fi
     if [ "$SOL" = "1" ] && [ -r /dev/tty ] && [ -s "$f" ]; then
       # mesure au sol : ruban entre le repere de depart et la position d'arret du robot (moyenne des deux roues)
       read -r -p "   Ecart au sol pour $c / $k / bloc $R, en mm (vide = non mesure) : " ecart < /dev/tty
@@ -181,7 +333,7 @@ for rep in $(seq 1 "$N"); do
       elif [ -n "$ecart" ]; then
         echo "   valeur '$ecart' non numerique : ignoree"
       fi
-      read -r -p "   Replacer le robot sur son repere de depart, puis Entree pour l'essai suivant " _ < /dev/tty
+      case "$c" in loin10*) ;; *) read -r -p "   Replacer le robot sur son repere de depart, puis Entree pour l'essai suivant " _ < /dev/tty ;; esac   # loin10* : invite avant chaque essai
     else
       sleep "$GAP"
     fi

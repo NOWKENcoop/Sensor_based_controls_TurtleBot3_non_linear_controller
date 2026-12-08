@@ -1,0 +1,1 @@
+19:12:55 bloc 01 : nominal sans;nominal fntsm;nominal fntsm_dob;chocs_fort sans;chocs_fort fntsm;chocs_fort fntsm_dob;loin10 sans;loin10 fntsm;loin10 fntsm_dob;loin10_pousse sans;loin10_pousse fntsm;loin10_pousse fntsm_dob;souffle_libre sans;souffle_libre fntsm;souffle_libre fntsm_dob;loin10_souffle sans;loin10_souffle fntsm;loin10_souffle fntsm_dob;

@@ -1,0 +1,10 @@
+dossier,cas,config,fichier,ecart_moyen_mm,ecart_max_mm,fenetre_depuis_s
+demo_cercle,nominal,sans,nominal__sans__01.csv,1.88,2.68,2.0
+demo_cercle,nominal,fntsm,nominal__fntsm__01.csv,0.42,0.95,2.0
+demo_cercle,nominal,fntsm_dob,nominal__fntsm_dob__01.csv,0.27,1.04,2.0
+demo_cercle,chocs_fort,sans,chocs_fort__sans__01.csv,19.25,45.14,5.0
+demo_cercle,chocs_fort,fntsm,chocs_fort__fntsm__01.csv,14.49,32.45,5.0
+demo_cercle,chocs_fort,fntsm_dob,chocs_fort__fntsm_dob__01.csv,8.55,21.69,5.0
+demo_cercle,souffle_libre,sans,souffle_libre__sans__01.csv,7.46,21.95,5.0
+demo_cercle,souffle_libre,fntsm,souffle_libre__fntsm__01.csv,5.13,10.46,5.0
+demo_cercle,souffle_libre,fntsm_dob,souffle_libre__fntsm_dob__01.csv,2.98,8.16,5.0

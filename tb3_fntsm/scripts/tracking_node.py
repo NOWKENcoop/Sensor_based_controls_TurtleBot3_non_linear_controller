@@ -53,6 +53,20 @@ def yaw_from_quat(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
+def position_vs_trajectoire(pts, q):
+    """(dans, dist) : le point q est-il DANS la surface delimitee par la trajectoire (regle pair-impair sur la polyligne fermee ; pour un huit :
+    les deux boucles) et a quelle distance (m) du point le plus proche de la trajectoire."""
+    n_croise, best = 0, float("inf")
+    for i in range(len(pts)):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
+        if (y1 > q[1]) != (y2 > q[1]) and q[0] < x1 + (q[1] - y1) * (x2 - x1) / (y2 - y1):
+            n_croise += 1
+        vx, vy = x2 - x1, y2 - y1
+        s = max(0.0, min(1.0, ((q[0] - x1) * vx + (q[1] - y1) * vy) / max(vx * vx + vy * vy, 1e-12)))
+        best = min(best, math.hypot(q[0] - x1 - s * vx, q[1] - y1 - s * vy))
+    return n_croise % 2 == 1, best
+
+
 class TrackingNode(Node):
     def __init__(self):
         super().__init__("tracking_node")
@@ -63,6 +77,10 @@ class TrackingNode(Node):
         P("traj", "circle")            # circle | eight
         P("anchor", "odom")            # odom : (x0,y0,phi0) dans le repere odom ; robot : pose initiale du robot
         P("x0", 0.3); P("y0", 0.0); P("phi0_deg", 90.0)
+        # DEPART DECALE (essai de convergence) : avec anchor:=robot, le DEBUT de la trajectoire est decale de (start_dx, start_dy)
+        # par rapport au robot, dans le repere du robot (x devant, y a GAUCHE), et de start_dphi_deg en cap. Le robot demarre donc
+        # a cet ecart de sa trajectoire et doit la rejoindre (pas de phase d'approche : mode article force). 0 = comportement habituel.
+        P("start_dx", 0.0); P("start_dy", 0.0); P("start_dphi_deg", 0.0)
         P("radius", 0.5); P("v_ref", 0.15)          # cercle
         P("a", 0.7); P("W", 0.2)                    # huit
         P("mode", "hybrid")            # hybrid | article
@@ -103,10 +121,14 @@ class TrackingNode(Node):
         self.t_wait = 0.0
         self.n_pub = 0
         self.warned_nosub = False
+        self.sub_ok = False                            # le robot (abonne a /cmd_vel) est-il decouvert ?
+        self.t_sub0 = None
+        self.t_sub_ok = None
         self.sub = self.create_subscription(Odometry, "/odom", self.on_odom, 10)
         self.pose = None
         self.tracker = None
         self.t_last = None
+        self.pose_build = None
         self.done = False
         self.aborted = False           # True : arret de securite (/odom fige) -> code de sortie 3
         self.odom_sig = None           # (x, y, v, w) du dernier /odom : sert a detecter un flux fige
@@ -203,17 +225,51 @@ class TrackingNode(Node):
             x0, y0, ph0 = self.pose
         else:
             x0, y0, ph0 = g("x0"), g("y0"), math.radians(g("phi0_deg"))
+        mode = g("mode")
+        dx0, dy0, dph0 = g("start_dx"), g("start_dy"), g("start_dphi_deg")
+        if dx0 or dy0 or dph0:
+            if g("anchor") != "robot":
+                self.get_logger().warn("start_dx / start_dy / start_dphi_deg ignores : ils ne valent qu'avec anchor:=robot")
+            else:
+                lim = (("start_dx", dx0, 0.40), ("start_dy", dy0, 0.40), ("start_dphi_deg", dph0, 45.0))
+                vals = []
+                for nom, val, mx in lim:
+                    c = max(-mx, min(mx, val))
+                    if c != val:
+                        self.get_logger().warn(f"{nom} = {val} ramene a {c} (limite de securite +/-{mx})")
+                    vals.append(c)
+                dx0, dy0, dph0 = vals
+                if mode != "article":
+                    self.get_logger().warn("depart decale : mode article force (la phase d'approche du mode hybrid "
+                                           "ramenerait le robot sur le depart et effacerait l'ecart)")
+                    mode = "article"
+                x0, y0, ph0 = (x0 + math.cos(ph0) * dx0 - math.sin(ph0) * dy0,
+                               y0 + math.sin(ph0) * dx0 + math.cos(ph0) * dy0,
+                               ph0 + math.radians(dph0))
+                self.get_logger().info(f"DEPART DECALE : debut de trajectoire a {dx0 * 100:+.1f} cm devant, "
+                                       f"{dy0 * 100:+.1f} cm a gauche, {dph0:+.1f} deg de cap par rapport au robot")
+        self.mode_eff = mode
+        self.pose_build = self.pose if (dx0 or dy0 or dph0) and g("anchor") == "robot" else None   # pour verifier que le robot n'a pas bouge avant le depart
         traj = (Circle(x0, y0, ph0, g("radius"), g("v_ref")) if g("traj") == "circle"
                 else Eight(x0, y0, ph0, g("a"), g("W")))
-        self.tracker = Tracker(traj, mode=g("mode"), kx=g("kx"), ky=g("ky"), kphi=g("kphi"),
+        self.tracker = Tracker(traj, mode=mode, kx=g("kx"), ky=g("ky"), kphi=g("kphi"),
                                vmax=g("vmax"), wmax=g("wmax"),
                                v_roue_max=g("v_roue_max"), L=g("wheel_sep"))
         self.get_logger().info(f"trajectoire {g('traj')} ancree en ({x0:.2f}, {y0:.2f}, "
-                               f"{math.degrees(ph0):.0f} deg), mode {g('mode')}, "
+                               f"{math.degrees(ph0):.0f} deg), mode {mode}, "
                                f"saturation roues {g('v_roue_max'):.2f} m/s, quant_mode {g('quant_mode')}, boucle interne {g('inner_loop')}"
                                + (f" (corr_tau {g('corr_tau')}, dvd_tau {g('dvd_tau')}"
                                   + (f", dob_tau {g('dob_tau')}" if self.use_dob else "") + ")"
                                   if g('inner_loop') != 'none' else ""))
+        if self.pose_build is not None:                # depart decale : ou est le robot par rapport a la trajectoire ?
+            per = (2.0 * math.pi * traj.R / traj.v_ref) if isinstance(traj, Circle) else (2.0 * math.pi / traj.W)
+            dans, dist = position_vs_trajectoire([traj.ref(per * i / 720)[:2] for i in range(720)], self.pose[:2])
+            if dist < 0.02:
+                self.get_logger().warn(f"depart decale : le robot est SUR la trajectoire (a {dist * 100:.1f} cm d'une de ses branches) : "
+                                       "ce n'est pas un depart eloigne ; augmenter l'ecart (start_dx / start_dy)")
+            else:
+                self.get_logger().info(f"depart decale : le robot est {'DANS' if dans else 'HORS de'} la surface delimitee par la trajectoire, "
+                                       f"a {dist * 100:.1f} cm de la trajectoire (point le plus proche)")
         if self.viz:
             self.publish_config()
 
@@ -230,6 +286,7 @@ class TrackingNode(Node):
         n = 360
         pts = [traj.ref(per * i / n) for i in range(n)]
         pr = {k: g(k) for k in self._pnames if k not in ("viz", "log_path")}
+        pr["mode"] = getattr(self, "mode_eff", pr.get("mode"))
         cfg = {"params": pr, "pose0": list(self.pose), "start": list(traj.start), "periode": per,
                "duree": g("duration"), "path": [[round(p[0], 4), round(p[1], 4)] for p in pts],
                "pert": {"actif": bool(self.pert.active or self.cue), "t0": self.pert.t0, "t1": self.pert.t1,
@@ -287,6 +344,21 @@ class TrackingNode(Node):
             return
         if self.tracker is None:
             self.build()
+        if not self.sub_ok:                            # ne pas demarrer tant que le robot n'a pas ete decouvert (DDS) : sinon les premieres commandes se perdent
+            tn = self.now()
+            if self.t_sub0 is None:
+                self.t_sub0 = tn
+            n_sub = self.pub.get_subscription_count()
+            if n_sub >= 1 and self.t_sub_ok is None:
+                self.t_sub_ok = tn
+                self.get_logger().info(f"/cmd_vel : abonne detecte apres {tn - self.t_sub0:.2f} s")
+            if self.t_sub_ok is not None and tn - self.t_sub_ok >= 0.5:
+                self.sub_ok = True
+            elif tn - self.t_sub0 > 5.0:
+                self.sub_ok = True
+                self.get_logger().warn("/cmd_vel : aucun abonne apres 5 s, demarrage quand meme (voir l'avertissement sur le type de message)")
+            else:
+                return
         if not self.go:                                # depart synchronise : aucune commande tant que /tracking/go n'est pas recu
             tn = self.now()
             if tn - self.t_msg_go > 5.0:
@@ -296,6 +368,12 @@ class TrackingNode(Node):
         t = self.now()
         if self.t_last is None:
             self.t_last = t
+            if self.pose_build is not None:                # depart decale : la trajectoire est ancree sur la pose du lancement du noeud
+                b, p = self.pose_build, self.pose
+                dpos, dang = math.hypot(p[0] - b[0], p[1] - b[1]), abs(math.degrees(math.atan2(math.sin(p[2] - b[2]), math.cos(p[2] - b[2]))))
+                if dpos > 0.01 or dang > 2.0:
+                    self.get_logger().warn(f"ATTENTION : le robot a bouge depuis le lancement du noeud ({dpos * 100:.1f} cm, {dang:.1f} deg) : "
+                                           "l'ecart de depart n'est plus celui demande. Arretez (Ctrl+C) et relancez le noeud avec le robot immobile.")
             return
         dt, self.t_last = t - self.t_last, t
         if dt <= 0.0:
@@ -357,7 +435,10 @@ class TrackingNode(Node):
             m.data = json.dumps({"ts": round(tr.s - dt, 3) if trk else -1.0, "st": info["state"],
                                  "x": x, "y": y, "phi": ph, "xr": nn("xr"), "yr": nn("yr"),
                                  "xe": nn("xe"), "ye": nn("ye"), "v": v, "w": w,
-                                 "pert": bool(trk and self.perturbe_a(tr.s))})
+                                 "pert": bool(trk and self.perturbe_a(tr.s)),
+                                 # perturbation RESSENTIE : estimation de l'observateur [dh_v (m/s), dh_w (rad/s)] ; null sans observateur
+                                 "dh": ([round(float(self.inner.d_hat[0]), 4), round(float(self.inner.d_hat[1]), 4)]
+                                        if (self.use_dob and trk) else None)})
             self.pub_state.publish(m)
         if tr.t_engage is not None and tr.state == "TRACK" and tr.s >= self.g("duration"):
             self.done = True

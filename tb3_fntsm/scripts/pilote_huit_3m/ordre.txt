@@ -1,0 +1,3 @@
+09:27:17 bloc 01 : souffle_rafales fntsm_dob;
+09:28:23 bloc 01 : souffle_rafales fntsm_dob;
+14:42:48 bloc 01 : souffle_rafales fntsm_dob;

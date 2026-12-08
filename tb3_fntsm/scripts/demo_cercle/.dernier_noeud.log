@@ -1,0 +1,7 @@
+[WARN] [1796753280.025604831] [tracking_node]: PERTURBATION ACTIVE sur [5.0, 1000.0) s de suivi, en 3 rafale(s) de 1.0 s toutes les 4.0 s : v_bias=0.0 w_bias=1.0 v_gain=1.0 w_gain=1.0
+[INFO] [1796753280.026883947] [tracking_node]: tracking_node pret : attend /odom
+[INFO] [1796753280.977828791] [tracking_node]: publication sur /cmd_vel en Twist
+[INFO] [1796753280.978214963] [tracking_node]: trajectoire circle ancree en (0.29, 0.10, 1 deg), mode hybrid, saturation roues 0.20 m/s, quant_mode sd, boucle interne fntsm_dob (corr_tau 0.2, dvd_tau 0.3, dob_tau 0.3)
+[INFO] [1796753280.979696427] [tracking_node]: /cmd_vel : abonne detecte apres 0.00 s
+[INFO] [1796753297.277406449] [tracking_node]: duree atteinte : robot arrete, log ecrit dans demo_cercle/chocs_fort__fntsm_dob__01.csv
+[INFO] [1796753298.779156431] [tracking_node]: noeud termine, vitesse nulle envoyee

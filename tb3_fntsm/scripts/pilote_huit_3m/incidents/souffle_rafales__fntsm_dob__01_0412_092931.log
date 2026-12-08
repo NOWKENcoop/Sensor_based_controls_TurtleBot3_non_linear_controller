@@ -1,0 +1,6 @@
+[WARN] [1796372968.509382022] [tracking_node]: MODE REPERE : horaire de perturbation signale seulement, RIEN n'est applique a la commande ([5.0, 1000.0) s de suivi, en 7 rafale(s) de 1.0 s toutes les 4.0 s)
+[INFO] [1796372968.510561479] [tracking_node]: tracking_node pret : attend /odom
+[INFO] [1796372968.611420036] [tracking_node]: publication sur /cmd_vel en Twist
+[INFO] [1796372968.611784334] [tracking_node]: trajectoire eight ancree en (-0.37, 0.47, -42 deg), mode hybrid, saturation roues 0.20 m/s, quant_mode sd, boucle interne fntsm_dob (corr_tau 0.2, dvd_tau 0.3, dob_tau 0.3)
+[ERROR] [1796372969.811026332] [tracking_node]: ARRET DE SECURITE : /odom fige depuis 1.0 s (suivi a t = 1.1 s). Robot arrete, log conserve : pilote_huit_3m/souffle_rafales__fntsm_dob__01.csv
+[INFO] [1796372971.312943285] [tracking_node]: noeud termine, vitesse nulle envoyee

@@ -1,0 +1,3 @@
+19:40:56 bloc 01 : chocs_fort fntsm;chocs_fort sans;chocs_fort fntsm_dob;
+19:43:08 bloc 02 : chocs_fort fntsm;chocs_fort sans;chocs_fort fntsm_dob;
+19:46:32 bloc 03 : chocs_fort fntsm_dob;chocs_fort sans;chocs_fort fntsm;

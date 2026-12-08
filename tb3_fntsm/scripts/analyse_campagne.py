@@ -4,7 +4,7 @@ analyse_campagne.py - statistiques d'une campagne d'essais repetes (voir run_cam
 
 Entree : un dossier de logs nommes  <cas>__<config>__<rep>.csv   (ex. gain_w__fntsm_dob__03.csv)
   cas    : nominal | biais_w | gain_w | gain_v | choc_w | choc_w02 | chocs_w | rafales_w | charge | tapis | seuil | souffle | poussee
-           | souffle_rafales   (chocs_w, rafales_w : perturbation REPETEE, 11 chocs / 9 rafales ; l'effet est mesure dans les rafales seulement)
+           | souffle_rafales | souffle_libre   (chocs_w, rafales_w : perturbation REPETEE, 11 chocs / 9 rafales ; l'effet est mesure dans les rafales seulement)
   config : sans | ff | fntsm | dob | fntsm_dob          (parametre inner_loop du noeud, sans = none)
   rep    : numero du bloc (les configurations d'un meme bloc sont comparees par paires)
 Chaque log doit avoir les colonnes supplementaires (log_extra:=true) : v_meas, w_meas, vd, wd.
@@ -63,7 +63,12 @@ CASES = {   # nom : (t0, t1 de la fenetre de mesure [s de suivi], axe de l'effet
     "rafales_w": (5.0, None, "w", ("rafales", 5.0, None, 5.0, 1.5), "rafales de +0,1 rad/s sur w, 1,5 s toutes les 5 s a partir de 5 s (9 sur le cercle, 12 sur le huit ; erreur de 5 s a la fin)"),
     "chocs_moy": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "chocs PLUS FORTS de +0,6 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)"),
     "chocs_fort": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "chocs FORTS de +1,0 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)"),
-    "souffle_rafales": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "souffleur Makita 18 V (5,0 Ah) tenu a la main : rafales de 1 s, une toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit), signalees par le noeud (perturbation physique ; l'odometrie voit mal la force)"),
+    "souffle_rafales": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "souffleur Makita 18 V (5,0 Ah) tenu a la main : rafales de 1 s, une toutes les 4 s a partir de 5 s (11 sur 3 tours de cercle, 15 sur 2 huits ; 3 sur un seul tour, 7 sur un seul huit), signalees par le noeud (perturbation physique ; l'odometrie voit mal la force)"),
+    # DEPART DECALE (etape 10 bis, huit seulement, mode article) : le robot demarre a 10 cm devant et 10 cm a gauche du debut de sa trajectoire, hors de la surface du huit
+    "loin10": (8.0, None, None, None, "depart decale de 10 cm devant et 10 cm a gauche (hors du huit), sans perturbation ; erreur mesuree apres 8 s (le rattrapage, 2,5 a 3,5 s, est exclu)"),
+    "loin10_pousse": (12.0, None, "w", (12.0, 27.0), "depart decale + POUSSEES AU PIED de 12 a 27 s, instants libres, force non mesuree (indicatif) ; erreur mesuree de 12 s a la fin"),
+    "loin10_souffle": (12.0, None, "w", (12.0, 27.0), "depart decale + SOUFFLEUR Makita a des instants LIBRES (rafales irregulieres de 0,5 a 2 s) de 12 a 27 s, fenetre signalee ; force non mesuree (indicatif) ; distance dans souffleur_distance.txt ; erreur mesuree de 12 s a la fin"),
+    "souffle_libre": (5.0, None, "w", (5.0, None), "souffleur Makita a des instants LIBRES (rafales irregulieres de 0,5 a 2 s) pendant la fenetre signalee (de 5 s a la duree - 2 s) ; force non mesuree (indicatif) ; l'odometrie la voit mal ; distance dans souffleur_distance.txt"),
     "charge": (2.0, None, "v", (2.0, None), "charge ajoutee fixee sur le robot (perturbation physique)"),
     "poussee": (2.0, None, "w", (2.0, None), "poussee manuelle au meme repere a chaque tour (force non mesuree : resultat indicatif)"),
     "souffle": (2.0, None, "w", (2.0, None), "jet d'une soufflerie traverse une fois par tour (force sur le chassis ; l'odometrie la voit mal)"),
@@ -447,6 +452,8 @@ def main():
     ff = os.path.join(a.dossier, "forme.txt")
     if os.path.isfile(ff):
         print("forme du parcours :", open(ff).read().strip())                  # ecrite par run_campagne.sh (FORME=huit)
+    ft = os.path.join(a.dossier, "tours.txt")
+    print("tours (cercle) ou huits par essai :", open(ft).read().strip() if os.path.isfile(ft) else "3 tours / 2 huits (pas de tours.txt : valeur d'origine)")   # ecrite par run_campagne.sh (TOURS=1)
     fg = os.path.join(a.dossier, "gains.txt")
     print("gains de la boucle externe :", open(fg).read().strip() if os.path.isfile(fg) else "ky=30.0 kphi=6.0 (gains d'origine ; pas de gains.txt)")
     print(f"{len(runs)} essais lus dans {a.dossier} ; repetitions par (cas, config) : "
