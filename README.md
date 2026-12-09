@@ -397,9 +397,25 @@ We can state that FNTSM with observer is better than no inner loop (4 blocks out
 
 We filmed the runs with a phone, and we recorded the RViz screen, where the blue band is the reference trajectory and the red trace is the path of the robot. Each clip shows one run, with 6 s before the start and 3 s after the end. The clips are cut automatically from the start time of the phone recordings and the date of the logs, with an accuracy of about 3 s.
 
-<video src="docs/videos/video_huit_chocs_fort_fntsm_dob.mp4" controls width="480">Figure-eight, shocks, FNTSM and observer: <a href="docs/videos/video_huit_chocs_fort_fntsm_dob.mp4">video</a></video>
+### 8.1 Animated previews
 
-If the player does not appear in your viewer, open the clip directly: [video_huit_chocs_fort_fntsm_dob.mp4](docs/videos/video_huit_chocs_fort_fntsm_dob.mp4).
+The eight animations below play by themselves in the page. Each case is seen by the phone (real robot) and by the RViz screen, without the inner loop on the left and with FNTSM and the observer on the right. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 400 pixels wide and 6 images per second, and the full clips are linked in section 8.2.
+
+**Figure-eight with shocks.** The software shock of 1.0 rad/s is applied for 1 s every 4 s.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | ![Real robot, figure-eight with shocks, without inner loop](docs/gifs/huit_chocs_fort_sans_phone.gif) | ![Real robot, figure-eight with shocks, FNTSM and observer](docs/gifs/huit_chocs_fort_fntsm_dob_phone.gif) |
+| RViz | ![RViz, figure-eight with shocks, without inner loop](docs/gifs/huit_chocs_fort_sans_rviz.gif) | ![RViz, figure-eight with shocks, FNTSM and observer](docs/gifs/huit_chocs_fort_fntsm_dob_rviz.gif) |
+
+**Figure-eight with start offset and pushes.** The robot starts about 14 cm away from the reference and we push it with the foot during the pass.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | ![Real robot, figure-eight with start offset and pushes, without inner loop](docs/gifs/huit_loin10_pousse_sans_phone.gif) | ![Real robot, figure-eight with start offset and pushes, FNTSM and observer](docs/gifs/huit_loin10_pousse_fntsm_dob_phone.gif) |
+| RViz | ![RViz, figure-eight with start offset and pushes, without inner loop](docs/gifs/huit_loin10_pousse_sans_rviz.gif) | ![RViz, figure-eight with start offset and pushes, FNTSM and observer](docs/gifs/huit_loin10_pousse_fntsm_dob_rviz.gif) |
+
+### 8.2 All clips
 
 Each cell of the table links to the phone clip and to the RViz clip of the same run. The word pending marks a run that we have not filmed yet.
 
@@ -492,6 +508,12 @@ python3 decouper_videos.py --films ~/Videos/Screencasts/video_reel --dossiers de
     --dry --tableau videos_table.md
 ```
 
+The animated previews of section 8.1 are made from the clips once they are copied into the repository.
+
+```bash
+python3 tb3_fntsm/scripts/clips_to_gifs.py --videos docs/videos --sortie docs/gifs
+```
+
 The blower cases (`souffle_libre`, `loin10_souffle`) need the distance of the nozzle in the variable `DIST`, in metres, and must never be run closer than 1.5 m.
 
 ## Appendix B: repository layout
@@ -503,7 +525,8 @@ src/
 │   ├── LAB_NOTEBOOK_FR.md     French lab notebook, day by day
 │   ├── figures/               figures of the method
 │   ├── demo/                  figures of the final demonstration
-│   └── videos/                clips of the runs and RViz recordings
+│   ├── videos/                clips of the runs (phone) and, in rviz/, the RViz clips
+│   └── gifs/                  animated previews shown in section 8
 └── tb3_fntsm/scripts/
     ├── tracking_core.py       trajectories, Kanayama law, limits, quantizer, perturbations (no ROS)
     ├── inner_loop.py          adapted FNTSM, observer, inner loop (no ROS)
@@ -513,7 +536,8 @@ src/
     ├── analyse_depart.py      start offset series
     ├── figures_presentation.py  figures, in French and English
     ├── make_report_figures.py control chain and trajectories figures
-    ├── decouper_videos.py     one clip per run from the phone recordings
+    ├── decouper_videos.py     one clip per run from the phone and RViz recordings
+    ├── clips_to_gifs.py       animated previews for the README from the clips
     ├── diag_bosse.py, diag_chocs.py  start of the wheels, instants of the shocks
     ├── jumeau.py              digital twin of the robot
     └── rviz_suivi.py          RViz display of the real robot, reference and trace
