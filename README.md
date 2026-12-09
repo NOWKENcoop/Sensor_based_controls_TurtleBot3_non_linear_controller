@@ -399,7 +399,21 @@ We filmed the runs with a phone, and we recorded the RViz screen, where the blue
 
 ### 8.1 Animated previews
 
-The eight animations below play by themselves in the page. Each case is seen by the phone (real robot) and by the RViz screen, without the inner loop on the left and with FNTSM and the observer on the right. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 400 pixels wide and 6 images per second, and the full clips are linked in section 8.2.
+The animations below play by themselves in the page. Each case is seen by the phone (real robot, first row) and by the RViz screen (second row), without the inner loop on the left and with FNTSM and the observer on the right. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 400 pixels wide and 6 images per second, and the full clips are linked in section 8.2.
+
+**Circle without disturbance.** The robot follows the circle of radius 0.30 m and no disturbance is applied. The real robot clip without inner loop is pending, we still have to film it.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | ![Real robot, circle without disturbance, FNTSM and observer](docs/gifs/cercle_nominal_fntsm_dob_phone.gif) |
+| RViz | ![RViz, circle without disturbance, without inner loop](docs/gifs/cercle_nominal_sans_rviz.gif) | ![RViz, circle without disturbance, FNTSM and observer](docs/gifs/cercle_nominal_fntsm_dob_rviz.gif) |
+
+**Figure-eight without disturbance.** The robot follows the figure-eight and no disturbance is applied.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | ![Real robot, figure-eight without disturbance, without inner loop](docs/gifs/huit_nominal_sans_phone.gif) | ![Real robot, figure-eight without disturbance, FNTSM and observer](docs/gifs/huit_nominal_fntsm_dob_phone.gif) |
+| RViz | ![RViz, figure-eight without disturbance, without inner loop](docs/gifs/huit_nominal_sans_rviz.gif) | ![RViz, figure-eight without disturbance, FNTSM and observer](docs/gifs/huit_nominal_fntsm_dob_rviz.gif) |
 
 **Figure-eight with shocks.** The software shock of 1.0 rad/s is applied for 1 s every 4 s.
 
@@ -407,6 +421,15 @@ The eight animations below play by themselves in the page. Each case is seen by 
 |-|-|-|
 | Real robot | ![Real robot, figure-eight with shocks, without inner loop](docs/gifs/huit_chocs_fort_sans_phone.gif) | ![Real robot, figure-eight with shocks, FNTSM and observer](docs/gifs/huit_chocs_fort_fntsm_dob_phone.gif) |
 | RViz | ![RViz, figure-eight with shocks, without inner loop](docs/gifs/huit_chocs_fort_sans_rviz.gif) | ![RViz, figure-eight with shocks, FNTSM and observer](docs/gifs/huit_chocs_fort_fntsm_dob_rviz.gif) |
+
+**Figure-eight with start offset.** The robot starts about 14 cm away from the reference and no other disturbance is applied.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | ![Real robot, figure-eight with start offset, without inner loop](docs/gifs/huit_loin10_sans_phone.gif) | ![Real robot, figure-eight with start offset, FNTSM and observer](docs/gifs/huit_loin10_fntsm_dob_phone.gif) |
+| RViz | ![RViz, figure-eight with start offset, without inner loop](docs/gifs/huit_loin10_sans_rviz.gif) | ![RViz, figure-eight with start offset, FNTSM and observer](docs/gifs/huit_loin10_fntsm_dob_rviz.gif) |
+
+In the RViz view without inner loop, the recording started less than one second before the run, so this animation has almost no lead-in.
 
 **Figure-eight with start offset and pushes.** The robot starts about 14 cm away from the reference and we push it with the foot during the pass.
 

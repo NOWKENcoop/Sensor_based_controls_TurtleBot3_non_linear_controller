@@ -12,7 +12,7 @@ Exemple (depuis ~/projet_fntsm/src) :
 Options :
     --videos DOSSIER   dossier des clips telephone (les clips RViz sont dans DOSSIER/rviz)
     --sortie DOSSIER   dossier des GIF
-    --essais N1 N2 ... noms des essais (sans video_ ni .mp4) ; par defaut les 4 essais du README
+    --essais N1 N2 ... noms des essais (sans video_ ni .mp4) ; par defaut les 10 essais du README
     --largeur 400 --fps 6 --couleurs 96
     --refaire          refaire les GIF deja presents
     --ffmpeg CHEMIN
@@ -26,7 +26,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from decouper_videos import trouver_ffmpeg  # noqa: E402
 
 ESSAIS_DEFAUT = [
+    "cercle_nominal_sans", "cercle_nominal_fntsm_dob",
+    "huit_nominal_sans", "huit_nominal_fntsm_dob",
     "huit_chocs_fort_sans", "huit_chocs_fort_fntsm_dob",
+    "huit_loin10_sans", "huit_loin10_fntsm_dob",
     "huit_loin10_pousse_sans", "huit_loin10_pousse_fntsm_dob",
 ]
 
