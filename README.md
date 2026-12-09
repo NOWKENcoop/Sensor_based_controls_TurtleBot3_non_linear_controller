@@ -4,8 +4,6 @@
 
 **Group 5A, robotics, 5th year. Real robot experiments, November to December 2026.**
 
-**Authors: William NDE FOTSO, Terryl NGUETI, Raymond PEUKEUKO. Supervisor: Imtiaz Ur Rehman.**
-
 > **Main reference.** H. Xie, J. Zheng, R. Chai and H. T. Nguyen, **"Robust tracking control of a differential drive wheeled mobile robot using fast nonsingular terminal sliding mode"**, *Computers & Electrical Engineering*, vol. 96, article 107488, 2021.
 
 This README is our project report. It describes the method we implemented, the experiments we ran on a real TurtleBot3 Burger, the results, and the limits of what we can claim. The French lab notebook that records the day by day work is kept in [docs/LAB_NOTEBOOK_FR.md](docs/LAB_NOTEBOOK_FR.md).
@@ -401,19 +399,23 @@ We filmed the runs with a phone, and we recorded the RViz screen, where the blue
 
 <video src="docs/videos/video_huit_chocs_fort_fntsm_dob.mp4" controls width="480">Figure-eight, shocks, FNTSM and observer: <a href="docs/videos/video_huit_chocs_fort_fntsm_dob.mp4">video</a></video>
 
+If the player does not appear in your viewer, open the clip directly: [video_huit_chocs_fort_fntsm_dob.mp4](docs/videos/video_huit_chocs_fort_fntsm_dob.mp4).
+
+Each cell of the table links to the phone clip and to the RViz clip of the same run. The word pending marks a run that we have not filmed yet.
+
 | Trajectory and disturbance | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
-| Circle, nominal | pending | [video](docs/videos/video_cercle_nominal_fntsm.mp4) | [video](docs/videos/video_cercle_nominal_fntsm_dob.mp4) |
-| Circle, shocks | pending | [video](docs/videos/video_cercle_chocs_fort_fntsm.mp4) | pending |
-| Circle, blower | [video](docs/videos/video_cercle_souffle_libre_sans.mp4) | [video](docs/videos/video_cercle_souffle_libre_fntsm.mp4) | [video](docs/videos/video_cercle_souffle_libre_fntsm_dob.mp4) |
-| Figure-eight, nominal | [video](docs/videos/video_huit_nominal_sans.mp4) | [video](docs/videos/video_huit_nominal_fntsm.mp4) | [video](docs/videos/video_huit_nominal_fntsm_dob.mp4) |
-| Figure-eight, shocks | [video](docs/videos/video_huit_chocs_fort_sans.mp4) | [video](docs/videos/video_huit_chocs_fort_fntsm.mp4) | [video](docs/videos/video_huit_chocs_fort_fntsm_dob.mp4) |
-| Figure-eight, start offset | [video](docs/videos/video_huit_loin10_sans.mp4) | [video](docs/videos/video_huit_loin10_fntsm.mp4) | [video](docs/videos/video_huit_loin10_fntsm_dob.mp4) |
-| Figure-eight, start offset and pushes | [video](docs/videos/video_huit_loin10_pousse_sans.mp4) | [video](docs/videos/video_huit_loin10_pousse_fntsm.mp4) | [video](docs/videos/video_huit_loin10_pousse_fntsm_dob.mp4) |
-| Figure-eight, blower | [video](docs/videos/video_huit_souffle_libre_sans.mp4) | [video](docs/videos/video_huit_souffle_libre_fntsm.mp4) | [video](docs/videos/video_huit_souffle_libre_fntsm_dob.mp4) |
-| Figure-eight, start offset and blower | [video](docs/videos/video_huit_loin10_souffle_sans.mp4) | [video](docs/videos/video_huit_loin10_souffle_fntsm.mp4) | [video](docs/videos/video_huit_loin10_souffle_fntsm_dob.mp4) |
+| Circle, nominal | phone pending, [RViz](docs/videos/rviz/video_cercle_nominal_sans.mp4) | [phone](docs/videos/video_cercle_nominal_fntsm.mp4), [RViz](docs/videos/rviz/video_cercle_nominal_fntsm.mp4) | [phone](docs/videos/video_cercle_nominal_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_cercle_nominal_fntsm_dob.mp4) |
+| Circle, shocks | pending | [phone](docs/videos/video_cercle_chocs_fort_fntsm.mp4), [RViz](docs/videos/rviz/video_cercle_chocs_fort_fntsm.mp4) | pending |
+| Circle, blower | [phone](docs/videos/video_cercle_souffle_libre_sans.mp4), [RViz](docs/videos/rviz/video_cercle_souffle_libre_sans.mp4) | [phone](docs/videos/video_cercle_souffle_libre_fntsm.mp4), [RViz](docs/videos/rviz/video_cercle_souffle_libre_fntsm.mp4) | [phone](docs/videos/video_cercle_souffle_libre_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_cercle_souffle_libre_fntsm_dob.mp4) |
+| Figure-eight, nominal | [phone](docs/videos/video_huit_nominal_sans.mp4), [RViz](docs/videos/rviz/video_huit_nominal_sans.mp4) | [phone](docs/videos/video_huit_nominal_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_nominal_fntsm.mp4) | [phone](docs/videos/video_huit_nominal_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_nominal_fntsm_dob.mp4) |
+| Figure-eight, shocks | [phone](docs/videos/video_huit_chocs_fort_sans.mp4), [RViz](docs/videos/rviz/video_huit_chocs_fort_sans.mp4) | [phone](docs/videos/video_huit_chocs_fort_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_chocs_fort_fntsm.mp4) | [phone](docs/videos/video_huit_chocs_fort_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_chocs_fort_fntsm_dob.mp4) |
+| Figure-eight, start offset | [phone](docs/videos/video_huit_loin10_sans.mp4), [RViz](docs/videos/rviz/video_huit_loin10_sans.mp4) | [phone](docs/videos/video_huit_loin10_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_loin10_fntsm.mp4) | [phone](docs/videos/video_huit_loin10_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_loin10_fntsm_dob.mp4) |
+| Figure-eight, start offset and pushes | [phone](docs/videos/video_huit_loin10_pousse_sans.mp4), [RViz](docs/videos/rviz/video_huit_loin10_pousse_sans.mp4) | [phone](docs/videos/video_huit_loin10_pousse_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_loin10_pousse_fntsm.mp4) | [phone](docs/videos/video_huit_loin10_pousse_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_loin10_pousse_fntsm_dob.mp4) |
+| Figure-eight, blower | [phone](docs/videos/video_huit_souffle_libre_sans.mp4), [RViz](docs/videos/rviz/video_huit_souffle_libre_sans.mp4) | [phone](docs/videos/video_huit_souffle_libre_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_souffle_libre_fntsm.mp4) | [phone](docs/videos/video_huit_souffle_libre_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_souffle_libre_fntsm_dob.mp4) |
+| Figure-eight, start offset and blower | [phone](docs/videos/video_huit_loin10_souffle_sans.mp4), [RViz](docs/videos/rviz/video_huit_loin10_souffle_sans.mp4) | [phone](docs/videos/video_huit_loin10_souffle_fntsm.mp4), [RViz](docs/videos/rviz/video_huit_loin10_souffle_fntsm.mp4) | [phone](docs/videos/video_huit_loin10_souffle_fntsm_dob.mp4), [RViz](docs/videos/rviz/video_huit_loin10_souffle_fntsm_dob.mp4) |
 
-The RViz screen recordings are cut in the same way, one clip per run and with the same file names, in the folder [docs/videos/rviz](docs/videos/rviz/). They show the reference band and the red trace of the robot while it drives.
+The RViz clips have the same file names as the phone clips and are stored in the folder [docs/videos/rviz](docs/videos/rviz/). They show the reference band and the red trace of the robot while it drives, so they are the best place to compare the path with the reference.
 
 ## 9. Discussion
 
@@ -482,11 +484,12 @@ python3 decouper_videos.py --films ~/Videos/Screencasts/screen_viz --dossiers de
     --sortie ~/Videos/Screencasts/essais_rviz --fps 15 --crf 28
 ```
 
-The RViz recordings must keep their `.webm` originals next to the `.mp4` files, because the date of the `.webm` gives the end of the recording. The table of section 8 can be written automatically. It holds a link for each clip that exists and the word pending for the others.
+The RViz recordings must keep their `.webm` originals next to the `.mp4` files, because the date of the `.webm` gives the end of the recording. The table of section 8 can be written automatically. It holds a phone link and an RViz link for each clip that exists and the word pending for the others.
 
 ```bash
 python3 decouper_videos.py --films ~/Videos/Screencasts/video_reel --dossiers demo_cercle demo_huit \
-    --sortie ~/Videos/Screencasts/essais --dry --tableau videos_table.md
+    --sortie ~/Videos/Screencasts/essais --rviz ~/Videos/Screencasts/essais_rviz \
+    --dry --tableau videos_table.md
 ```
 
 The blower cases (`souffle_libre`, `loin10_souffle`) need the distance of the nozzle in the variable `DIST`, in metres, and must never be run closer than 1.5 m.
