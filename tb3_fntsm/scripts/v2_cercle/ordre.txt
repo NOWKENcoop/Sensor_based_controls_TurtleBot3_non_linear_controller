@@ -1,0 +1,1 @@
+09:20:33 bloc 01 : loin10 sans;loin10 fntsm;loin10 fntsm_dob;loin10_chocs sans;loin10_chocs fntsm;loin10_chocs fntsm_dob;loin10_pousse sans;loin10_pousse fntsm;loin10_pousse fntsm_dob;loin10_souffle sans;loin10_souffle fntsm;loin10_souffle fntsm_dob;

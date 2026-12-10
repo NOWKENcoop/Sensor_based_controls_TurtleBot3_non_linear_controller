@@ -65,7 +65,9 @@ CASES = {   # nom : (t0, t1 de la fenetre de mesure [s de suivi], axe de l'effet
     "chocs_fort": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "chocs FORTS de +1,0 rad/s sur w, 1 s toutes les 4 s a partir de 5 s (11 sur le cercle, 15 sur le huit ; erreur de 5 s a la fin)"),
     "souffle_rafales": (5.0, None, "w", ("rafales", 5.0, None, 4.0, 1.0), "souffleur Makita 18 V (5,0 Ah) tenu a la main : rafales de 1 s, une toutes les 4 s a partir de 5 s (11 sur 3 tours de cercle, 15 sur 2 huits ; 3 sur un seul tour, 7 sur un seul huit), signalees par le noeud (perturbation physique ; l'odometrie voit mal la force)"),
     # DEPART DECALE (etape 10 bis, huit seulement, mode article) : le robot demarre a 10 cm devant et 10 cm a gauche du debut de sa trajectoire, hors de la surface du huit
-    "loin10": (8.0, None, None, None, "depart decale de 10 cm devant et 10 cm a gauche (hors du huit), sans perturbation ; erreur mesuree apres 8 s (le rattrapage, 2,5 a 3,5 s, est exclu)"),
+    "loin10": (8.0, None, None, None, "depart decale de 10 cm devant et 10 cm a gauche (hors de la surface delimitee par la trajectoire), sans perturbation ; erreur mesuree apres 8 s (le rattrapage est exclu)"),
+    # chocs LOGICIELS apres un depart decale (cercle ou huit) : demarrent a 12 s, apres le rattrapage, comme les poussees
+    "loin10_chocs": (12.0, None, "w", ("rafales", 12.0, None, 4.0, 1.0), "depart decale de 10 cm + chocs logiciels de +1,0 rad/s sur w, 1 s toutes les 4 s a partir de 12 s (apres le rattrapage) ; erreur mesuree de 12 s a la fin ; a l'echelle 2 : 5 chocs sur le cercle (1 tour, 31,4 s), 13 sur le huit (1 passage, 62,8 s)"),
     "loin10_pousse": (12.0, None, "w", (12.0, 27.0), "depart decale + POUSSEES AU PIED de 12 a 27 s, instants libres, force non mesuree (indicatif) ; erreur mesuree de 12 s a la fin"),
     "loin10_souffle": (12.0, None, "w", (12.0, 27.0), "depart decale + SOUFFLEUR Makita a des instants LIBRES (rafales irregulieres de 0,5 a 2 s) de 12 a 27 s, fenetre signalee ; force non mesuree (indicatif) ; distance dans souffleur_distance.txt ; erreur mesuree de 12 s a la fin"),
     "souffle_libre": (5.0, None, "w", (5.0, None), "souffleur Makita a des instants LIBRES (rafales irregulieres de 0,5 a 2 s) pendant la fenetre signalee (de 5 s a la duree - 2 s) ; force non mesuree (indicatif) ; l'odometrie la voit mal ; distance dans souffleur_distance.txt"),
@@ -186,8 +188,10 @@ def err_corrected(d, idx, age):
     return mean(out)
 
 
-def metrics(d, case, age, ages):
+def metrics(d, case, age, ages, echelle=1.0):
     t0, t1, axe, wfx, _ = CASES[case]
+    if echelle != 1.0 and case in ("loin10_pousse", "loin10_souffle") and len(d["t"]):
+        wfx = (wfx[0], d["t"][-1] - 4.0)          # trajectoire agrandie : la fenetre de poussees / souffle va de 12 s a (duree - 4 s), voir run_campagne.sh
     idx = window(d, t0, t1)
     if len(idx) < 20:
         raise ValueError("fenetre de mesure trop courte")
@@ -219,12 +223,19 @@ def metrics(d, case, age, ages):
 def collect(folder, age, ages):
     runs = {}                                           # (cas, config, rep) -> metriques
     skipped = []
+    echelle = 1.0                                       # taille de la trajectoire (echelle.txt ecrit par run_campagne.sh ; absent = taille d'origine)
+    fe = os.path.join(folder, "echelle.txt")
+    if os.path.isfile(fe):
+        try:
+            echelle = float(open(fe).read().strip().replace(",", "."))
+        except ValueError:
+            pass
     for f in sorted(glob.glob(os.path.join(folder, "*.csv"))):
         mt = re.match(r"^(?P<cas>[a-z0-9_]+?)__(?P<cfg>[a-z_]+?)__(?P<rep>\d+)\.csv$", os.path.basename(f))
         if not mt or mt["cas"] not in CASES or mt["cfg"] not in CFG_ORDER:
             continue
         try:
-            runs[(mt["cas"], mt["cfg"], int(mt["rep"]))] = metrics(load(f), mt["cas"], age, ages)
+            runs[(mt["cas"], mt["cfg"], int(mt["rep"]))] = metrics(load(f), mt["cas"], age, ages, echelle)
         except (ValueError, KeyError) as ex:
             skipped.append(str(ex))
     def table(name):
@@ -454,6 +465,8 @@ def main():
         print("forme du parcours :", open(ff).read().strip())                  # ecrite par run_campagne.sh (FORME=huit)
     ft = os.path.join(a.dossier, "tours.txt")
     print("tours (cercle) ou huits par essai :", open(ft).read().strip() if os.path.isfile(ft) else "3 tours / 2 huits (pas de tours.txt : valeur d'origine)")   # ecrite par run_campagne.sh (TOURS=1)
+    fe = os.path.join(a.dossier, "echelle.txt")
+    print("echelle de la trajectoire :", open(fe).read().strip() if os.path.isfile(fe) else "1 (taille d'origine : cercle R = 0,30 m, huit a = 0,40 m ; pas de echelle.txt)")
     fg = os.path.join(a.dossier, "gains.txt")
     print("gains de la boucle externe :", open(fg).read().strip() if os.path.isfile(fg) else "ky=30.0 kphi=6.0 (gains d'origine ; pas de gains.txt)")
     print(f"{len(runs)} essais lus dans {a.dossier} ; repetitions par (cas, config) : "
@@ -469,7 +482,7 @@ def main():
     summary_table(runs, "err_c", f"ERREUR DE POSITION CORRIGEE de l'age (age suppose {a.age * 1000:.0f} ms), mm", 1)
     summary_table(runs, "effet", "DEVIATION DE VITESSE due a la perturbation (rad/s pour w, m/s pour v) - independante de l'age", 3, True)
     summary_table(runs, "rug_w", "AGITATION de la commande w (rad/s par pas)", 4)
-    summary_table(runs, "dh", "PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre de l'effet ; biais injecte : +0,06 rad/s pour biais_w, +0,3 chocs_w, +0,1 rafales_w, +0,6 chocs_moy, +1,0 chocs_fort)", 3, True)
+    summary_table(runs, "dh", "PERTURBATION ESTIMEE par l'observateur (moyenne sur la fenetre de l'effet ; biais injecte : +0,06 rad/s pour biais_w, +0,3 chocs_w, +0,1 rafales_w, +0,6 chocs_moy, +1,0 chocs_fort et loin10_chocs)", 3, True)
     summary_table(runs, "fer_odom", "ECART DE FERMETURE ODOMETRIQUE (mm, 3 tours : depart -> arret)", 1)
     summary_table(runs, "fer_sol", "ECART DE FERMETURE MESURE AU SOL (mm, ruban) - la difference avec la ligne precedente est le glissement non vu", 1)
     pe = paired_table(runs, "err", "COMPARAISONS PAR PAIRES - erreur loggee (mm)", 1)

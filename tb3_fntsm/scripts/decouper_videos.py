@@ -85,11 +85,22 @@ def forme(d):
     return os.path.basename(os.path.normpath(d))
 
 
+def echelle(d):
+    """Taille de la trajectoire du dossier (echelle.txt ecrit par run_campagne.sh) ; 1 si absent."""
+    f = os.path.join(d, "echelle.txt")
+    try:
+        return float(open(f).read().strip().replace(",", ".")) if os.path.exists(f) else 1.0
+    except ValueError:
+        return 1.0
+
+
 def essais(dossiers):
     out = []
     for d in dossiers:
         d = os.path.expanduser(d)
         fm = forme(d)
+        ech = echelle(d)
+        tag = "" if ech == 1.0 else f"_x{ech:g}"          # trajectoire agrandie : le nom du clip porte la taille (pas de collision avec les anciens clips)
         fichiers = sorted(os.listdir(d))
         reps = {}
         for f in fichiers:
@@ -103,8 +114,8 @@ def essais(dossiers):
             p = os.path.join(d, f)
             fin = dt.datetime.fromtimestamp(os.path.getmtime(p))
             du = duree_suivi(p)
-            nom = f"video_{fm}_{m['cas']}_{m['cfg']}" + (f"_{m['rep']}" if len(reps[(m["cas"], m["cfg"])]) > 1 else "")
-            out.append(dict(nom=nom, forme=fm, cas=m["cas"], cfg=m["cfg"], rep=m["rep"], log=p, fin=fin, dur=du,
+            nom = f"video_{fm}{tag}_{m['cas']}_{m['cfg']}" + (f"_{m['rep']}" if len(reps[(m["cas"], m["cfg"])]) > 1 else "")
+            out.append(dict(nom=nom, forme=fm, ech=ech, cas=m["cas"], cfg=m["cfg"], rep=m["rep"], log=p, fin=fin, dur=du,
                             deb=fin - dt.timedelta(seconds=du)))
     return sorted(out, key=lambda e: e["fin"])
 
@@ -144,8 +155,8 @@ def mmss(x):
     return f"{int(x // 60)}:{int(x % 60):02d}"
 
 
-ORDRE_CAS = ["nominal", "chocs_fort", "souffle_libre", "loin10", "loin10_pousse", "loin10_souffle"]
-LIB_CAS = {"nominal": "nominal", "chocs_fort": "shocks", "souffle_libre": "blower", "loin10": "start offset",
+ORDRE_CAS = ["nominal", "chocs_fort", "souffle_libre", "loin10", "loin10_chocs", "loin10_pousse", "loin10_souffle"]
+LIB_CAS = {"nominal": "nominal", "chocs_fort": "shocks", "souffle_libre": "blower", "loin10": "start offset", "loin10_chocs": "start offset and shocks",
            "loin10_pousse": "start offset and pushes", "loin10_souffle": "start offset and blower"}
 LIB_FORME = {"cercle": "Circle", "huit": "Figure-eight"}
 
@@ -154,7 +165,7 @@ def tableau_markdown(plan, sortie, prefixe, chemin, rviz=None, prefixe_rviz="doc
     """Tableau Markdown (colonnes : sans, FNTSM, FNTSM + observateur), une ligne par (forme, cas)."""
     cellules = {}
     for e, p in plan:
-        cle = (e["forme"], e["cas"])
+        cle = (e["forme"], e.get("ech", 1.0), e["cas"])
         dest = os.path.join(sortie, e["nom"] + ".mp4")
         ok = os.path.exists(dest) or p is not None
         ok_rviz = bool(rviz) and os.path.exists(os.path.join(rviz, e["nom"] + ".mp4"))
@@ -166,12 +177,12 @@ def tableau_markdown(plan, sortie, prefixe, chemin, rviz=None, prefixe_rviz="doc
             texte = f"[video]({prefixe}{e['nom']}.mp4)" if ok else "pending"
         cellules.setdefault(cle, {}).setdefault(e["cfg"], texte)
     def cle_tri(k):
-        forme, cas = k
-        return (0 if forme == "cercle" else 1, ORDRE_CAS.index(cas) if cas in ORDRE_CAS else 99, cas)
+        forme, ech, cas = k
+        return (ech, 0 if forme == "cercle" else 1, ORDRE_CAS.index(cas) if cas in ORDRE_CAS else 99, cas)
     lignes = ["| Trajectory and disturbance | No inner loop | FNTSM | FNTSM and observer |", "|-|-|-|-|"]
     for k in sorted(cellules, key=cle_tri):
         c = cellules[k]
-        nom = f"{LIB_FORME.get(k[0], k[0].capitalize())}, {LIB_CAS.get(k[1], k[1])}"
+        nom = f"{LIB_FORME.get(k[0], k[0].capitalize())}, {LIB_CAS.get(k[2], k[2])}" + ("" if k[1] == 1.0 else f", size x{k[1]:g}")
         lignes.append(f"| {nom} | {c.get('sans', 'pending')} | {c.get('fntsm', 'pending')} | {c.get('fntsm_dob', 'pending')} |")
     with open(chemin, "w", encoding="utf-8") as f:
         f.write("\n".join(lignes) + "\n")

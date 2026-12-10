@@ -17,6 +17,9 @@
 #                                           # (gains.txt) ; ne comparer les configurations (sans, fntsm, ...) qu'AVEC LES MEMES gains
 #   ORDRE_FIXE=1 ENTREE=1 ...               # DEMONSTRATION : pas de melange aleatoire (ordre = CASES puis CONFIGS, tel qu'ecrit) et une pause AVANT chaque essai
 #                                           # (« Entree pour lancer ») pour replacer le robot, lancer la video, annoncer la scene
+#   ECHELLE=2 ...                           # TRAJECTOIRE PLUS GRANDE (remarque de l'encadrant) : cercle de rayon 0,30 m x ECHELLE, huit de a = 0,40 m x ECHELLE ;
+#                                           # la vitesse reste 0,12 m/s, donc un tour dure 15,7 s x ECHELLE (cercle) et un huit 31,4 s x ECHELLE ; defaut 1 = taille des essais
+#                                           # precedents ; un dossier = une taille (echelle.txt). ECHELLE=2 : zone libre ~1,8 m (cercle) et ~2,0 m (huit)
 #   SOL=1 CASES="tapis" ./run_campagne.sh 3 campagne_tapis   # etape 10 : apres CHAQUE essai, le script demande
 #                                           # l'ecart mesure au sol (mm), l'ecrit dans ecarts_sol.csv, puis attend
 #                                           # que le robot soit replace sur son repere de depart
@@ -33,8 +36,9 @@
 #            souffle_libre                                       (souffleur Makita, rafales a des instants LIBRES et irregulieres, comme le vent : le noeud n'ouvre qu'une
 #                                                                 fenetre « SOUFFLER LIBREMENT ... STOP » de 5 s a (duree - 2 s), n'applique rien ; DIST=<distance en m> obligatoire ;
 #                                                                 cercle ou huit ; le nombre de rafales est demande apres l'essai -> poussees.csv)
-#            loin10 | loin10_pousse | loin10_souffle             (DEPART DECALE, etape 10 bis, HUIT SEULEMENT : le robot demarre a 10 cm devant et 10 cm a gauche
-#                                                                 du debut de sa trajectoire, HORS de la surface du huit, et la rejoint ; mode article.
+#            loin10 | loin10_chocs | loin10_pousse | loin10_souffle   (DEPART DECALE, etape 10 bis, HUIT OU CERCLE : le robot demarre a 10 cm devant et 10 cm a gauche
+#                                                                 du debut de sa trajectoire, HORS de la surface delimitee par la trajectoire, et la rejoint ; mode article.
+#                                                                 loin10_chocs : en plus, chocs LOGICIELS de +1,0 rad/s, 1 s toutes les 4 s, a partir de 12 s (apres le rattrapage).
 #                                                                 loin10 : rien d'autre. loin10_pousse : en plus, POUSSEES AU PIED de 12 a 27 s, a des instants
 #                                                                 libres (le noeud signale seulement l'ouverture de la fenetre, rien n'est applique).
 #                                                                 loin10_souffle : en plus, souffleur Makita a des instants LIBRES de 12 a 27 s (fenetre signalee ;
@@ -68,6 +72,7 @@ VIZ=${VIZ:-0}                       # 1 : le noeud publie /tracking/config et /t
 DIST=${DIST:-}                      # loin10_souffle : distance buse-robot (m) choisie a l'essai par paliers ; un dossier = une distance (souffleur_distance.txt)
 FORME=${FORME:-cercle}              # cercle | huit
 TOURS=${TOURS:-}                    # nombre de tours (cercle, 15,7 s chacun) ou de huits (31,4 s chacun) par essai ; defaut : 3 (cercle) / 2 (huit)
+ECHELLE=${ECHELLE:-1}               # taille de la trajectoire : 1 = celle des essais precedents ; 2 = deux fois plus grande (voir l'en-tete)
 KY=${KY:-30.0}                      # gain ky de la boucle externe (Kanayama) : rattrapage de l'ecart lateral
 KPHI=${KPHI:-6.0}                   # gain kphi : rattrapage de l'ecart de cap
 for g in KY KPHI; do                # rclpy refuse un entier pour un parametre decimal : 100 -> 100.0
@@ -75,6 +80,12 @@ for g in KY KPHI; do                # rclpy refuse un entier pour un parametre d
   [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "$g = '$v' : un nombre positif est attendu (ex. $g=100)"; exit 2; }
   [[ "$v" == *.* ]] || printf -v "$g" '%s.0' "$v"
 done
+
+ECHELLE=${ECHELLE//,/.}
+if ! [[ "$ECHELLE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v e="$ECHELLE" 'BEGIN{exit !(e >= 0.5 && e <= 3)}'; then
+  echo "ECHELLE = '$ECHELLE' : un nombre entre 0,5 et 3 est attendu (1 = taille d'origine, 2 = deux fois plus grande)"; exit 2
+fi
+ECHELLE=$(awk -v e="$ECHELLE" 'BEGIN{printf "%g", e}')
 
 if [ "$DRY" != "1" ]; then
   if [ "${ROS_DOMAIN_ID:-}" != "47" ]; then
@@ -100,10 +111,12 @@ if [ -n "$GAINS_DOSSIER" ] && [ "$GAINS_DOSSIER" != "$GAINS" ]; then
 fi
 if [ "$DRY" != "1" ]; then echo "$FORME" > "$OUT/forme.txt"; echo "$GAINS" > "$OUT/gains.txt"; fi
 
-if [ "$FORME" = "huit" ]; then PER=31.4; TOURS_DEF=2; else PER=15.7; TOURS_DEF=3; fi
+if [ "$FORME" = "huit" ]; then PER0=31.4; TOURS_DEF=2; else PER0=15.7; TOURS_DEF=3; fi
+PER=$(awk -v p="$PER0" -v e="$ECHELLE" 'BEGIN{printf "%.1f", p * e}')      # la vitesse reste 0,12 m/s : la periode croit comme la taille
 TOURS=${TOURS:-$TOURS_DEF}
 [[ "$TOURS" =~ ^[1-9][0-9]*$ ]] || { echo "TOURS = '$TOURS' : un entier >= 1 est attendu (ex. TOURS=1 : un seul tour du cercle, ou un seul huit)"; exit 2; }
 DUR=$(awk -v p="$PER" -v n="$TOURS" 'BEGIN{printf "%.1f", p * n}')      # 15,7 s par tour (cercle), 31,4 s par huit : 47,1 s = 3 tours, 62,8 s = 2 huits
+TMO=$(awk -v d="$DUR" 'BEGIN{t = d + 60; if (t < 150) t = 150; printf "%d", t}')                  # delai maximal d'un essai (s)
 MINL=$(awk -v d="$DUR" 'BEGIN{printf "%d", d * 20 * 0.6}')                # lignes de log minimales d'un essai complet (20 Hz) : en dessous, essai non compte
 # un dossier = un nombre de tours (l'analyse compare les configurations entre elles : melanger 1 et 3 tours la fausserait)
 TOURS_DOSSIER=""
@@ -113,18 +126,31 @@ if [ -n "$TOURS_DOSSIER" ] && [ "$TOURS_DOSSIER" != "$TOURS" ]; then
   echo "$OUT contient deja des essais de $TOURS_DOSSIER tour(s) (ici : TOURS=$TOURS) : choisir un autre dossier, ou le meme nombre de tours."; exit 1
 fi
 if [ "$DRY" != "1" ]; then echo "$TOURS" > "$OUT/tours.txt"; fi
+# un dossier = une taille de trajectoire (comparer des essais de tailles differentes dans un meme tableau la fausserait)
+ECH_DOSSIER=""
+if [ -s "$OUT/echelle.txt" ]; then ECH_DOSSIER=$(cat "$OUT/echelle.txt")
+elif ls "$OUT"/*__*__*.csv > /dev/null 2>&1; then ECH_DOSSIER=1; fi                      # anciens dossiers (sans echelle.txt) : taille d'origine
+if [ -n "$ECH_DOSSIER" ] && [ "$ECH_DOSSIER" != "$ECHELLE" ]; then
+  echo "$OUT contient deja des essais a l'echelle $ECH_DOSSIER (ici : ECHELLE=$ECHELLE) : choisir un autre dossier, ou la meme echelle."; exit 1
+fi
+if [ "$DRY" != "1" ]; then echo "$ECHELLE" > "$OUT/echelle.txt"; fi
 
 if [ "$FORME" = "huit" ]; then
   # 2 huits exacts (62,8 s = 2 x 31,4 s) : le robot revient a son point de depart (anchor:=robot) ; a = 0,4 m, W = 0,2 rad/s (etape 7)
-  B="-p traj:=eight -p anchor:=robot -p a:=0.4 -p W:=0.2 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
+  A_HUIT=$(awk -v e="$ECHELLE" 'BEGIN{printf "%.3f", 0.4 * e}'); W_HUIT=$(awk -v e="$ECHELLE" 'BEGIN{printf "%.4f", 0.2 / e}')
+  B="-p traj:=eight -p anchor:=robot -p a:=$A_HUIT -p W:=$W_HUIT -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
   DUREE_ESSAI=$(awk -v d="$DUR" 'BEGIN{printf "%d", d + 15.5}'); ZONE="huit de 0,8 m + 0,5 m de marge (zone libre 1,2 m x 1,2 m)"
+  if [ "$ECHELLE" != "1" ]; then ZL=$(awk -v e="$ECHELLE" 'BEGIN{z = int((0.74 * e + 0.5) * 10 + 0.999) / 10; printf "%.1f", z}' | tr . ,); ZONE="huit a l'echelle $ECHELLE (a = $A_HUIT m) : zone libre ${ZL} m x ${ZL} m, robot et lanceur compris"; fi
 else
   # 3 tours exacts (47,1 s) : le robot revient a son point de depart (anchor:=robot), l'arene ne derive pas
-  B="-p traj:=circle -p anchor:=robot -p radius:=0.3 -p v_ref:=0.12 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
+  RAYON=$(awk -v e="$ECHELLE" 'BEGIN{printf "%.3f", 0.3 * e}')
+  B="-p traj:=circle -p anchor:=robot -p radius:=$RAYON -p v_ref:=0.12 -p ky:=$KY -p kphi:=$KPHI -p rate:=20.0 -p duration:=$DUR -p quant_mode:=sd -p log_extra:=true"
   DUREE_ESSAI=$(awk -v d="$DUR" 'BEGIN{printf "%d", d + 15.5}'); ZONE="cercle de 0,6 m + 0,5 m de marge"
+  if [ "$ECHELLE" != "1" ]; then ZL=$(awk -v e="$ECHELLE" 'BEGIN{z = int((0.6 * e + 0.6) * 10 + 0.999) / 10; printf "%.1f", z}' | tr . ,); ZONE="cercle a l'echelle $ECHELLE (R = $RAYON m) : zone libre ${ZL} m x ${ZL} m, robot et lanceur compris"; fi
 fi
 F="-p corr_tau:=0.2 -p dvd_tau:=0.3"
 T1_LIBRE=$(awk -v d="$DUR" 'BEGIN{printf "%.1f", d - 2.0}')    # souffle_libre : fenetre ouverte de 5 s a (duree - 2 s)
+if [ "$ECHELLE" = "1" ]; then T1_LOIN=27.0; else T1_LOIN=$(awk -v d="$DUR" 'BEGIN{printf "%.1f", d - 4.0}'); fi    # loin10_pousse / souffle : fenetre de 12 s a 27 s (taille d'origine) ou a (duree - 4 s)
 LOIN="-p mode:=article -p start_dx:=0.10 -p start_dy:=0.10"    # depart decale (anchor:=robot) : debut de trajectoire a 10 cm devant et 10 cm a gauche du robot
 
 case_args() {
@@ -147,8 +173,9 @@ case_args() {
     souffle_libre)  echo "-p pert_cue:=true -p pert_t0:=5.0 -p pert_t1:=$T1_LIBRE" ;;
     # depart decale (huit) : le robot est a 10,1 cm de la trajectoire, HORS de la surface ; sans perturbation / poussees au pied / souffleur
     loin10)         echo "$LOIN" ;;
-    loin10_pousse)  echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=27.0" ;;                                   # fenetre de poussees ouverte de 12 a 27 s
-    loin10_souffle) echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=27.0" ;;                                   # souffleur a des instants LIBRES : fenetre ouverte de 12 a 27 s
+    loin10_chocs)   echo "$LOIN -p pert_w_bias:=1.0 -p pert_t0:=12.0 -p pert_t1:=1000.0 -p pert_period:=4.0 -p pert_on:=1.0" ;;   # chocs logiciels +1,0 rad/s, 1 s toutes les 4 s, a partir de 12 s (apres le rattrapage)
+    loin10_pousse)  echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=$T1_LOIN" ;;                                # fenetre de poussees ouverte de 12 s a T1_LOIN
+    loin10_souffle) echo "$LOIN -p pert_cue:=true -p pert_t0:=12.0 -p pert_t1:=$T1_LOIN" ;;                                # souffleur a des instants LIBRES : fenetre ouverte de 12 s a T1_LOIN
     *) echo "cas inconnu: $1" >&2; exit 2 ;;
   esac
 }
@@ -165,10 +192,8 @@ cfg_args() {
 
 for c in $CASES; do case_args "$c" > /dev/null || exit 2; done
 for k in $CONFIGS; do cfg_args "$k" > /dev/null || exit 2; done
-LOIN_CAS=0; for c in $CASES; do case "$c" in loin10*) LOIN_CAS=1 ;; esac; done
-if [ "$LOIN_CAS" = "1" ] && [ "$FORME" != "huit" ]; then
-  echo "Les cas loin10* se font sur le HUIT (depart decale de 10 cm, hors de la surface du huit) : FORME=huit TOURS=1 ..."; exit 2
-fi
+# Les cas loin10* (depart decale de 10 cm devant / 10 cm a gauche) se font sur le HUIT et sur le CERCLE : le noeud affiche si le robot est DANS ou HORS de la
+# surface delimitee par la trajectoire (verifie : HORS, a 10 a 11 cm de la trajectoire, aux tailles 1 a 3).
 if [[ " $CASES " == *" loin10_souffle "* || " $CASES " == *" souffle_libre "* ]]; then
   [[ "$DIST" =~ ^[0-9]+([.,][0-9]+)?$ ]] || { echo "souffle_libre / loin10_souffle : donner la distance buse-robot choisie a l'essai par paliers, en metres (ex. DIST=2.0)."; exit 2; }
   DIST=${DIST//,/.}
@@ -180,7 +205,8 @@ fi
 
 NC=$(echo $CASES | wc -w); NK=$(echo $CONFIGS | wc -w)
 TOTAL=$((N * NC * NK)); DONE=0; NFAIL=0
-echo "campagne : $N blocs x $NC cas x $NK configs = $TOTAL essais, duree estimee ~$((TOTAL * DUREE_ESSAI / 60)) min (forme : $FORME x $TOURS ($DUR s), gains $GAINS, dossier $OUT)"
+echo "campagne : $N blocs x $NC cas x $NK configs = $TOTAL essais, duree estimee ~$((TOTAL * DUREE_ESSAI / 60)) min (forme : $FORME x $TOURS ($DUR s), echelle $ECHELLE, gains $GAINS, dossier $OUT)"
+echo "zone : $ZONE"
 RUNNING=0                           # 1 pendant qu'un essai tourne : un essai interrompu ne doit pas compter comme fait
 trap 'echo; touch "$OUT/.fin_essai" 2>/dev/null; if [ "$RUNNING" = "1" ] && [ -n "${f:-}" ] && [ -e "$f" ]; then mkdir -p "$OUT/incidents"; mv -f "$f" "$OUT/incidents/$(basename "$f" .csv)_interrompu_$(date +%H%M%S).csv"; echo "essai en cours interrompu : log range dans $OUT/incidents/ (il sera refait a la reprise)"; fi; echo "interrompu (les essais finis sont conserves : relancer la meme commande pour reprendre)"; exit 130' INT
 
@@ -213,7 +239,7 @@ cue_watch() {
       ligne=$(grep -E "$pat" "$OUT/.dernier_noeud.log" | sed -n "${vu}p" | sed 's/^.*SOUFFLER/SOUFFLER/')
       if [ "${CUE_TYPE:-}" = "pousse" ]; then
         case "$ligne" in
-          SOUFFLER*) ligne="POUSSER : fenetre ouverte (12 a 27 s) : plusieurs poussees au pied, a des instants varies" ;;
+          SOUFFLER*) ligne="POUSSER : fenetre ouverte (${FEN_T0} a ${FEN_T1} s) : plusieurs poussees au pied, a des instants varies" ;;
           *)         ligne="STOP : fin des poussees" ;;
         esac
       elif [ "${CUE_TYPE:-}" = "souffle" ]; then
@@ -253,12 +279,14 @@ for rep in $(seq 1 "$N"); do
       loin10*)
         # le noeud ancre la trajectoire sur la pose du robot AU LANCEMENT : sans replacement, le depart derive d'un essai a l'autre (et sort de la zone libre)
         case "$c" in
-          loin10_pousse)  echo "   Poussees : a partir du signal POUSSER (12 s), 4 a 6 poussees du pied, a des instants varies (jamais deux a moins de 2 s), STOP a 27 s ;"
+          loin10_pousse)  if [ "$ECHELLE" = "1" ]; then NP_TXT="4 a 6 poussees du pied"; else NP_TXT="une poussee du pied toutes les 4 a 8 s environ"; fi
+                          echo "   Poussees : a partir du signal POUSSER (12 s), $NP_TXT, a des instants varies (jamais deux a moins de 2 s), STOP a $T1_LOIN s ;"
                           echo "   meme personne, meme pied, force moderee, la meme a chaque essai ; compter les poussees. RESTER A PLUS DE 50 CM DU ROBOT ET NE PAS LE TOUCHER avant le signal (8 essais sur 15 ont eu un depart perturbe le 08/12)." ;;
-          loin10_souffle) echo "   Souffleur a $DIST m (jet a ~10 cm du sol, vise le robot) : a partir du signal SOUFFLER LIBREMENT (12 s) jusqu'a STOP (27 s), des rafales de 0,5 a 2 s,"
+          loin10_souffle) echo "   Souffleur a $DIST m (jet a ~10 cm du sol, vise le robot) : a partir du signal SOUFFLER LIBREMENT (12 s) jusqu'a STOP ($T1_LOIN s), des rafales de 0,5 a 2 s,"
                           echo "   irregulieres, a des instants varies (jamais deux a moins de 2 s), comme le vent ; compter les rafales. RESTER A PLUS DE 50 CM DU ROBOT avant le signal." ;;
         esac
-        read -r -p "   Robot sur son repere de depart (cap vers l'avant du huit), immobile, personne ne le touche. Entree pour lancer (Ctrl+C = arreter) " _ < "$TTY_DEV" \
+        case "$c" in loin10_chocs) echo "   Chocs logiciels : rien a faire a la main (+1,0 rad/s, 1 s toutes les 4 s des 12 s) ; RESTER A PLUS DE 50 CM DU ROBOT et ne pas le toucher." ;; esac
+        read -r -p "   Robot sur son repere de depart (cap vers l'avant de la trajectoire), immobile, personne ne le touche. Entree pour lancer (Ctrl+C = arreter) " _ < "$TTY_DEV" \
           || { echo "   CAMPAGNE ARRETEE : pas de clavier pour confirmer le replacement du robot."; exit 5; } ;;
     esac
     if [ "$c" = "souffle_libre" ]; then
@@ -279,14 +307,14 @@ for rep in $(seq 1 "$N"); do
       rm -f "$OUT/.fin_essai"; : > "$OUT/.dernier_noeud.log"
       CUE_TYPE=""; FEN_T0=""; FEN_T1=""
       case "$c" in
-        loin10_pousse)  CUE_TYPE=pousse ;;
-        loin10_souffle) CUE_TYPE=souffle; FEN_T0=12; FEN_T1=27 ;;
+        loin10_pousse)  CUE_TYPE=pousse; FEN_T0=12; FEN_T1=$T1_LOIN ;;
+        loin10_souffle) CUE_TYPE=souffle; FEN_T0=12; FEN_T1=$T1_LOIN ;;
         souffle_libre)  CUE_TYPE=souffle; FEN_T0=5;  FEN_T1=$T1_LIBRE ;;
       esac
       cue_watch &                                                                   # signaux SOUFFLER / POUSSER affiches ici pendant l'essai
       CW=$!
     fi
-    timeout -s INT -k 15 150 $cmd > "$OUT/.dernier_noeud.log" 2>&1 < /dev/null    # INT : le noeud envoie ses zeros avant de quitter
+    timeout -s INT -k 15 "$TMO" $cmd > "$OUT/.dernier_noeud.log" 2>&1 < /dev/null    # INT : le noeud envoie ses zeros avant de quitter
     rc=$?
     RUNNING=0
     if [ -n "$CW" ]; then touch "$OUT/.fin_essai"; wait "$CW" 2>/dev/null; fi

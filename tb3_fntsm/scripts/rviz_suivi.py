@@ -25,8 +25,11 @@ Depart sur signal (presentation) :
   Terminal 2 :  commande du noeud avec  -p viz:=true -p wait_go:=true
 Repetition sans robot :
   python3 rviz_suivi.py --rejouer essai1.csv --campagne gain_w:fntsm_dob         # rejoue un log du robot
+  python3 rviz_suivi.py --rejouer v2_huit/loin10_chocs__sans__01.csv --ros-args -p traj:=eight -p inner_loop:=none -p pert_w_bias:=1.0 -p pert_t0:=12.0 -p pert_t1:=1000.0 -p pert_period:=4.0 -p pert_on:=1.0
+                                                                                 # rejeu d'un cas inconnu du jumeau : la perturbation vient des -p
   python3 rviz_suivi.py --previsu --campagne gain_w:fntsm_dob                    # jumeau numerique a la place du robot
-Options : --fin 0.5 (facteur sur toutes les largeurs de traits ; 1 = ancien rendu), --sans-rviz (RViz deja ouvert), --avec-lidar, --urdf FICHIER, --diag-modele, --robotmodel, --arene 1.6, --vue incline|haut, --largeur 0.018 (trajectoire),
+Film propre d'un rejeu : python3 rviz_suivi.py --echelle 2 --attendre --rejouer LOG.csv ... ; lancer l'enregistrement d'ecran, Entree, arreter a « fin du rejeu ».
+Options : --echelle 2 (trajectoire agrandie, voir ECHELLE de run_campagne.sh : arene, camera, traits et textes suivent), --fin 0.3 (facteur sur toutes les largeurs de traits ; 1 = version 5), --sans-rviz (RViz deja ouvert), --avec-lidar, --urdf FICHIER, --diag-modele, --robotmodel, --arene 1.6, --vue incline|haut, --largeur 0.018 (trajectoire),
           --largeur-trace 0.007 (trace rouge, plus fine que la bande bleue : elle se dessine DANS la bande, on voit l'ecart),
           --marque tapis:0.30,0.30, --vitesse 2 / --boucle (rejeu, previsu), --espace _ , --taille-texte 1
 Fichier de configuration RViz : suivi.rviz (reecrit a chaque lancement ; --ecrire-config FICHIER pour le seul ecrire).
@@ -71,7 +74,7 @@ SOL = (0.97, 0.97, 0.985, 1.0)
 # "plongent" dans le sol quand la camera est inclinee. Fin = net, sans effet de bord.
 LARGEUR_BLEU = 0.018            # bande de la trajectoire de reference
 LARGEUR_ROUGE = 0.007           # trace du robot : plus fine que la bande, donc dessinee DANS la bande (l'ecart se voit)
-FIN_DEFAUT = 0.5                # version 6 (05/12) : TOUS les traits a la moitie de la version 5 (option --fin ; --fin 1 = version 5)
+FIN_DEFAUT = 0.3                # version 7 (10/12) : traits encore plus fins (remarque de l'encadrant : le depart est toujours eloigne, l'ecart doit se voir) ; version 6 : 0,5 ; version 5 : 1
 LISERE_ROUGE = 0.003            # liseré sombre : largeur de la trace + 3 mm (1,5 mm de chaque cote)
 LARGEUR_ARENE = 0.008
 NOIR, BLANC = (0.08, 0.08, 0.10, 1.0), (0.97, 0.97, 0.97, 1.0)
@@ -358,6 +361,7 @@ class Decor:
         self.N, self.per, self.duree = len(P), float(cfg["periode"]), float(cfg["duree"])
         self.pert = cfg.get("pert") or {}
         self.fin = float(fin)                                       # facteur applique a TOUTES les largeurs de traits
+        self.zoom = max(0.5, arene / 1.6)                           # arene agrandie (--echelle) : les petits symboles fixes (chevrons, damier) suivent
         self.arene, self.largeur, self.largeur_trace = arene, largeur * self.fin, largeur_trace * self.fin
         self.pieces = pieces if pieces is not None else modele_primitif(avec_lidar)
         pr = cfg.get("params") or {}
@@ -416,8 +420,9 @@ class Decor:
             cap_i = math.atan2(P[j][1] - P[i][1], P[j][0] - P[i][0])
             tx_, ty_, nx_, ny_ = math.cos(cap_i), math.sin(cap_i), -math.sin(cap_i), math.cos(cap_i)
             px, py = P[i]
-            pointe = (px + 0.014 * tx_, py + 0.014 * ty_, 0.0105)
-            ailes = [(px - 0.008 * tx_ + s * 0.016 * nx_, py - 0.008 * ty_ + s * 0.016 * ny_, 0.0105) for s in (1, -1)]
+            z = self.zoom
+            pointe = (px + 0.014 * z * tx_, py + 0.014 * z * ty_, 0.0105)
+            ailes = [(px - 0.008 * z * tx_ + s * 0.016 * z * nx_, py - 0.008 * z * ty_ + s * 0.016 * z * ny_, 0.0105) for s in (1, -1)]
             out.append(spec("LINE_LIST", "sens", k, echelle=(0.003 * self.fin, 0, 0), rgba=BLEU_CLAIR,
                             points=[ailes[0], pointe, pointe, ailes[1]]))
         # depart / arrivee : damier en travers de la trajectoire
@@ -427,9 +432,9 @@ class Decor:
         tx, ty, nx, ny = math.cos(cap), math.sin(cap), -math.sin(cap), math.cos(cap)
         for k in range(2):
             for j in range(6):
-                off, al = (j - 2.5) * 0.012, (k - 0.5) * 0.012
+                off, al = (j - 2.5) * 0.012 * self.zoom, (k - 0.5) * 0.012 * self.zoom
                 out.append(spec("CUBE", "ligne_depart", k * 6 + j, pose=(x0 + nx * off + tx * al, y0 + ny * off + ty * al, 0.011, *quat_lacet(cap)),
-                                echelle=(0.012, 0.012, 0.002), rgba=NOIR if (j + k) % 2 == 0 else BLANC))
+                                echelle=(0.012 * self.zoom, 0.012 * self.zoom, 0.002), rgba=NOIR if (j + k) % 2 == 0 else BLANC))
         r0 = math.hypot(x0, y0)
         ox, oy = (x0 / r0, y0 / r0) if r0 > 0.05 else (nx, ny)
         # etiquette sur un mat fin, au-dessus du robot (le robot arrete sur la ligne d'arrivee ne la cache pas)
@@ -530,9 +535,10 @@ def ligne_fin(moy, mx, interrompu=False, t=0.0):
 # ---------------------------------------------------------------------------------------------------------------
 # Configuration de RViz2
 # ---------------------------------------------------------------------------------------------------------------
-def config_rviz(arene=1.6, vue="incline", sujet="/suivi/markers", robotmodel=False, desc="/robot_description"):
+def config_rviz(arene=1.6, vue="incline", sujet="/suivi/markers", robotmodel=False, desc="/robot_description", zoom=1.0):
     rm = "true" if robotmodel else "false"
     pitch, dist = (0.80, 2.7) if vue == "incline" else (1.50, 2.4)
+    dist = round(dist * zoom, 2)                                  # arene agrandie (--echelle) : la camera recule dans la meme proportion
     return f"""Panels:
   - Class: rviz_common/Displays
     Name: Displays
@@ -785,6 +791,8 @@ def charger_fichiers(a, ros_params):
             params = campagne_params(cas, cfg_, *forme)
         except (ValueError, SystemExit):
             params = None
+        if ros_params:                                                 # --ros-args -p ... : complete (ou remplace) les parametres du cas ; utile quand le cas
+            params = {**(params or {}), **typer_params(ros_params)}    # n'est pas connu du jumeau (ex. loin10_chocs : pert_w_bias, pert_t0, ... pour les anneaux)
         ref = serie
     else:
         pose0 = tuple(float(v) for v in a.pose0.split(",")) if a.pose0 else (0.0, 0.0, 0.0)
@@ -842,7 +850,9 @@ def parse():
     ap.add_argument("--taille-texte", type=float, default=1.0, help="facteur sur la taille des textes (defaut 1)")
     ap.add_argument("--texte-accents", action="store_true", help="garde les accents dans les textes (par defaut : ASCII pur)")
     ap.add_argument("--texte-ascii", action="store_true", help=argparse.SUPPRESS)          # ancienne option : c'est desormais le comportement par defaut
-    ap.add_argument("--arene", type=float, default=1.6, help="cote de l'arene jaune (m)")
+    ap.add_argument("--arene", type=float, default=None, help="cote de l'arene jaune (m) ; defaut : 1,6 m a l'echelle 1, 1,6 + 0,9 (echelle - 1) sinon (2,5 m pour --echelle 2)")
+    ap.add_argument("--echelle", type=float, default=1.0, help="taille de la trajectoire (ECHELLE de run_campagne.sh) : 1 = taille d'origine, 2 = deux fois plus grande ; "
+                    "agrandit l'arene, recule la camera, et garde les traits et les textes lisibles")
     ap.add_argument("--vue", choices=["incline", "haut"], default="incline", help="camera initiale de RViz")
     ap.add_argument("--signal-souffleur", action="store_true",
                     help="affiche aussi l'HORAIRE des rafales (anneau et texte SOUFFLER MAINTENANT) : aide pour la personne qui souffle ; "
@@ -852,13 +862,14 @@ def parse():
                     help="perturbation ressentie : fenetre (s de suivi) ou le bruit de l'estimation est mesure, sans souffle ; defaut 1 4. "
                          "Essai a depart decale : une fenetre APRES la convergence (ex. --base 9 12) ; rien n'est detecte avant T0")
     ap.add_argument("--seuil-v", type=float, default=0.03, help="perturbation ressentie : seuil de |dh_v| (m/s), releve automatiquement si le bruit est plus fort")
-    ap.add_argument("--fin", type=float, default=FIN_DEFAUT, help="facteur sur TOUTES les largeurs de traits (defaut 0,5 : moitie de la version 5 ; 1 = version 5 ; 0,35 = encore plus fin)")
+    ap.add_argument("--fin", type=float, default=FIN_DEFAUT, help="facteur sur TOUTES les largeurs de traits (defaut 0,3 ; version 6 : 0,5 ; version 5 : 1 ; 0,2 = encore plus fin)")
     ap.add_argument("--largeur", type=float, default=LARGEUR_BLEU, help="largeur de la bande bleue de la trajectoire (m)")
     ap.add_argument("--largeur-trace", type=float, default=LARGEUR_ROUGE, help="largeur de la trace rouge (m) ; plus fine que la bande bleue "
                                                                                 "elle reste dedans, plus large elle la recouvre")
     ap.add_argument("--marque", action="append", metavar="nom:x,y", help="repere au sol (repere du robot au depart)")
     ap.add_argument("--vitesse", type=float, default=1.0, help="vitesse de lecture (rejeu, previsu)")
     ap.add_argument("--boucle", action="store_true", help="recommence a la fin (rejeu, previsu)")
+    ap.add_argument("--attendre", action="store_true", help="rejeu, previsu : attend la touche Entree avant de demarrer (lancer d'abord l'enregistrement d'ecran ; a utiliser SANS --boucle)")
     ap.add_argument("--config-rviz", default="suivi.rviz", help="fichier de configuration RViz ecrit au lancement")
     ap.add_argument("--ecrire-config", metavar="FICHIER", help="ecrit seulement le fichier de configuration RViz et quitte")
     argv = sys.argv[1:]
@@ -874,7 +885,14 @@ def parse():
             j += 2
         else:
             raise SystemExit(f"argument inattendu apres --ros-args : {ros[j]}")
-    return ap.parse_args(argv), params
+    a = ap.parse_args(argv)
+    if not 0.5 <= a.echelle <= 3.0:
+        raise SystemExit("--echelle : un nombre entre 0,5 et 3 est attendu")
+    if a.arene is None:
+        a.arene = 1.6 + 0.9 * (a.echelle - 1.0)
+    a.zoom = a.arene / 1.6                                        # facteur de la camera, des traits et des textes (1 a l'echelle 1)
+    a.taille_texte = a.taille_texte * a.zoom
+    return a, params
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -915,6 +933,18 @@ class Appli:
         if a.rejouer or a.previsu:
             self.cfg_fichier, self.serie = charger_fichiers(a, ros_params)
             self.recoit_cfg(self.cfg_fichier)
+            self.parti = not a.attendre
+            if a.attendre:                                            # le rejeu ne demarre qu'a Entree : on lance le film d'abord
+                def _attend_depart():
+                    try:
+                        sys.stdin.readline()
+                    except Exception:                                  # noqa: BLE001
+                        pass
+                    self.parti = True
+                print("\n" + "=" * 70 + "\n PRET : la scene est affichee dans RViz.\n"
+                      " Lancer l'enregistrement d'ecran, puis Entree = le rejeu demarre (1 s d'immobilite, puis l'essai).\n"
+                      " Arreter l'enregistrement quand « fin du rejeu » s'affiche ici, puis Ctrl+C.\n" + "=" * 70 + "\n", flush=True)
+                threading.Thread(target=_attend_depart, daemon=True).start()
         else:
             from std_msgs.msg import String
             qos = M["qos_cfg"]
@@ -934,7 +964,7 @@ class Appli:
         if not (a.rejouer or a.previsu):
             cfg = dict(cfg)
             cfg["marques"] = parse_marques(a.marque, cfg["start"])
-        self.decor = Decor(cfg, a.arene, a.largeur, a.largeur_trace, a.avec_lidar, self.pieces, a.fin)
+        self.decor = Decor(cfg, a.arene, a.largeur, a.largeur_trace, a.avec_lidar, self.pieces, a.fin * a.zoom)
         self.trace, self.n_trace = Trace(), 0
         self.evenements = []
         self._init_ressenti()
@@ -1099,6 +1129,9 @@ class Appli:
     def lecture(self):
         """Rejeu / previsu : fait avancer le robot le long de la serie et dessine la trace."""
         now = time.monotonic()
+        if not getattr(self, "parti", True):                           # --attendre : rien ne bouge avant Entree
+            self.t_prec = now
+            return
         dt, self.t_prec = now - self.t_prec, now
         s, d = self.serie, self.decor
         self.t_lect += dt * self.a.vitesse
@@ -1220,7 +1253,7 @@ def main():
         raise SystemExit("--robotmodel et --marqueurs s'excluent")
     a.robotmodel = a.robotmodel or (temps_reel and not a.marqueurs)          # temps reel : RobotModel par defaut
     if a.ecrire_config:
-        open(a.ecrire_config, "w").write(config_rviz(a.arene, a.vue, robotmodel=a.robotmodel))
+        open(a.ecrire_config, "w").write(config_rviz(a.arene, a.vue, robotmodel=a.robotmodel, zoom=a.zoom))
         print("configuration RViz ecrite :", a.ecrire_config, " -> rviz2 -d", a.ecrire_config)
         return
     import rclpy
@@ -1248,7 +1281,7 @@ def main():
                       "(le decocher a la main : RobotModel > Links > base_scan)" + ("" if chemin or a.avec_lidar else " ; URDF local introuvable"))
     else:
         pieces, source = charger_modele(a.avec_lidar, a.urdf)
-    open(a.config_rviz, "w").write(config_rviz(a.arene, a.vue, robotmodel=a.robotmodel,
+    open(a.config_rviz, "w").write(config_rviz(a.arene, a.vue, robotmodel=a.robotmodel, zoom=a.zoom,
                                                desc="/suivi/robot_description" if a.description_xml else "/robot_description"))
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     node = rclpy.create_node("rviz_suivi")

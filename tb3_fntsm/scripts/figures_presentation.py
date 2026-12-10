@@ -68,7 +68,13 @@ TXT = {
         n_blocs="blocs", poussees="poussées détectées", un_bloc="un point = un essai (un bloc)", un_pt="un point = une poussée détectée",
         essai="essai", pas_donnees="pas de données", gauche="à gauche", droite="à droite",
         src_sim="Source : simulation (jumeau numérique), pas des essais réels ; écart = distance de la position à la trajectoire de référence.", hors_echelle="rattrapage du départ décalé : jusqu'à {m} mm (hors échelle)",
-        t_dix="temps pour rester sous 10 mm"),
+        t_dix="temps pour rester sous 10 mm",
+        obs_t2="Perturbation appliquée, perturbation estimée par l'observateur, et écart qui en résulte",
+        d_pert="perturbation (rad/s)", l_appl="appliquée à la commande (commande envoyée − commande calculée)",
+        l_dem="demandée : +{a} rad/s (avant la limite des roues)", l_est="estimée, bornée à ±0,30 rad/s (celle que la commande utilise)",
+        l_brut="estimée avant le plafond (recalculée depuis le log)", l_est_seule="estimée, bornée à ±0,30 rad/s",
+        moy_chocs="Moyenne pendant les chocs : appliquée {a} rad/s, estimée bornée {e} rad/s, estimée avant plafond {r} rad/s.",
+        note_obs="La perturbation appliquée et l'estimation sont dans la même unité (rad/s sur la vitesse angulaire demandée). Poussées et souffleur : la perturbation appliquée n'est pas mesurée."),
     "en": dict(
         sans="No inner loop", fntsm="FNTSM", fntsm_dob="FNTSM + observer", ff="Inversion only", dob="Observer only",
         cercle="Circle", huit="Figure-eight", ref="Reference trajectory", x="x (cm)", y="y (cm)", t="tracking time (s)",
@@ -87,7 +93,13 @@ TXT = {
         n_blocs="blocks", poussees="pushes detected", un_bloc="one dot = one run (one block)", un_pt="one dot = one detected push",
         essai="run", pas_donnees="no data", gauche="left", droite="right",
         src_sim="Source: simulation (digital twin), not real runs; error = distance from the position to the reference trajectory.", hors_echelle="catching up from the start offset: up to {m} mm (off scale)",
-        t_dix="time to stay under 10 mm"),
+        t_dix="time to stay under 10 mm",
+        obs_t2="Applied disturbance, disturbance estimated by the observer, and the resulting error",
+        d_pert="disturbance (rad/s)", l_appl="applied to the command (sent command − computed command)",
+        l_dem="requested: +{a} rad/s (before the wheel limit)", l_est="estimated, capped at ±0.30 rad/s (the one the controller uses)",
+        l_brut="estimated before the cap (recomputed from the log)", l_est_seule="estimated, capped at ±0.30 rad/s",
+        moy_chocs="Mean during the shocks: applied {a} rad/s, capped estimate {e} rad/s, estimate before the cap {r} rad/s.",
+        note_obs="The applied disturbance and the estimate share the same unit (rad/s on the commanded angular rate). Pushes and blower: the applied disturbance is not measured."),
 }
 CAS_TXT = {   # cas : (francais, anglais)
     "nominal": ("Sans perturbation", "No disturbance"),
@@ -97,11 +109,14 @@ CAS_TXT = {   # cas : (francais, anglais)
     "rafales_w": ("Rafales logicielles : +0,1 rad/s pendant 1,5 s, toutes les 5 s", "Software gusts: +0.1 rad/s for 1.5 s, every 5 s"),
     "souffle_rafales": ("Souffleur Makita : une rafale de 1 s toutes les 4 s", "Makita blower: a 1 s gust every 4 s"),
     "loin10": ("Départ décalé de 10 cm, sans perturbation", "10 cm start offset, no disturbance"),
+    "loin10_chocs": ("Départ décalé de 10 cm et chocs logiciels : +1,0 rad/s pendant 1 s, toutes les 4 s dès 12 s", "10 cm start offset and software shocks: +1.0 rad/s for 1 s, every 4 s from 12 s"),
     "loin10_pousse": ("Départ décalé de 10 cm et poussées au pied", "10 cm start offset and foot pushes"),
     "souffle_libre": ("Souffleur Makita : rafales à des instants libres", "Makita blower: gusts at free, irregular times"),
     "loin10_souffle": ("Départ décalé de 10 cm et souffleur Makita (rafales libres)", "10 cm start offset and Makita blower (free gusts)"),
 }
-SOFT = {"chocs_fort": (5.0, 4.0, 1.0), "chocs_moy": (5.0, 4.0, 1.0), "chocs_w": (5.0, 4.0, 0.4), "rafales_w": (5.0, 5.0, 1.5)}   # perturbations APPLIQUEES (t0, periode, duree)
+SOFT = {"chocs_fort": (5.0, 4.0, 1.0), "chocs_moy": (5.0, 4.0, 1.0), "chocs_w": (5.0, 4.0, 0.4), "rafales_w": (5.0, 5.0, 1.5),
+        "loin10_chocs": (12.0, 4.0, 1.0)}   # perturbations APPLIQUEES (t0, periode, duree)
+AMPL = {"chocs_fort": 1.0, "chocs_moy": 0.6, "chocs_w": 0.3, "rafales_w": 0.1, "loin10_chocs": 1.0}   # biais demande sur w (rad/s), comme run_campagne.sh
 DETECT = {"souffle_rafales": ([1.0, 4.0], 4.5), "souffle_libre": ([1.0, 4.0], 4.5), "loin10_pousse": ([6.0, 11.0], 6.0), "loin10_souffle": ([6.0, 11.0], 6.0)}      # perturbations RESSENTIES : fenetre de bruit, debut du comptage
 
 LANG = "fr"
@@ -263,7 +278,7 @@ def vers_robot(d):
 
 
 # ---------------------------------------------------------------------------------------------------------- figure : cas
-ZOOM = ("loin10_pousse", "loin10_souffle")       # cas ou le rattrapage du depart (100 a 150 mm) ecraserait l'effet des perturbations : echelle resserree
+ZOOM = ("loin10_pousse", "loin10_souffle", "loin10_chocs")       # cas ou le rattrapage du depart (100 a 150 mm) ecraserait l'effet des perturbations : echelle resserree
 
 
 def legende_bas(fig, plt, cfgs, ref=True, bande=None, y=0.045):
@@ -295,10 +310,10 @@ def fig_cas(dossier, forme, cas, runs, plt, sortie):
     cx, cy = float(np.mean(d0["xr"])), float(np.mean(d0["yr"]))
     P = lambda X, Y: (100 * (np.asarray(X) - cx), 100 * (np.asarray(Y) - cy))
     rx, ry = P(d0["xr"], d0["yr"])
-    bx.plot(rx, ry, color=REF, lw=1.6, ls=(0, (5, 3)), zorder=2)
+    bx.plot(rx, ry, color=REF, lw=1.2, ls=(0, (5, 3)), zorder=2)
     for c in cfgs:
         X, Y = P(*aligneur(S[c]["d"], d0)(S[c]["d"]["x"], S[c]["d"]["y"]))
-        bx.plot(X, Y, color=COUL[c], lw=1.9, zorder=3, solid_capstyle="round")
+        bx.plot(X, Y, color=COUL[c], lw=1.4, zorder=3, solid_capstyle="round")
     px, py = P(d0["x"][:1], d0["y"][:1])                # ou le robot est vraiment parti
     if math.hypot(px[0] - rx[0], py[0] - ry[0]) > 3.0:    # depart decale : deux reperes distincts
         bx.plot(px, py, "o", color=INK, ms=6, zorder=5)
@@ -331,7 +346,7 @@ def fig_cas(dossier, forme, cas, runs, plt, sortie):
         s = S[c]
         for (a_, b_) in s["bandes"]:
             ax.axvspan(a_, b_, color=BANDE, lw=0, zorder=0)
-        ax.plot(s["t"], s["e"], color=COUL[c], lw=1.9, zorder=3, solid_capstyle="round")
+        ax.plot(s["t"], s["e"], color=COUL[c], lw=1.5, zorder=3, solid_capstyle="round")
         ax.set_xlim(0, tmax)
         ax.set_ylim(0, ymax)
         style(ax, "y")
@@ -360,9 +375,15 @@ def fig_cas(dossier, forme, cas, runs, plt, sortie):
 
 # ----------------------------------------------------------------------------------------------- figure : observateur
 def fig_observateur(dossier, forme, cas, runs, plt, sortie):
+    """Perturbation APPLIQUEE (chocs logiciels : commande envoyee - commande calculee, apres limite des roues) et perturbation ESTIMEE par
+    l'observateur, sur le meme graphique et dans la meme unite (rad/s sur la vitesse angulaire demandee), puis l'ecart qui en resulte.
+    L'estimation est tracee deux fois : celle que la commande utilise (bornee a +/-0,30 rad/s) et celle d'avant le plafond, recalculee depuis le log
+    avec le meme modele (obs_hl.py), pour voir si l'observateur retrouve la perturbation quand on le laisse faire. Poussees et souffleur : la
+    perturbation appliquee n'est pas mesuree, on ne trace que l'estimation et la fenetre."""
     if (cas, "fntsm_dob") not in runs or cas in ("nominal", "loin10"):
         return None
-    s = charger(runs[(cas, "fntsm_dob")][0], cas)
+    path = runs[(cas, "fntsm_dob")][0]
+    s = charger(path, cas)
     d = s["d"]
     if d.get("dh") is not None:
         dh = d["dh"][1]
@@ -370,34 +391,79 @@ def fig_observateur(dossier, forme, cas, runs, plt, sortie):
         dh = d["dh_hl"][1]
     else:
         return None
-    fig = plt.figure(figsize=(13.0, 6.6), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.07, right=0.985, top=0.80, bottom=0.17, hspace=0.50, height_ratios=[1, 1])
+    t = s["t"]
+    appl, dem = None, AMPL.get(cas)
+    if s["genre"] == "appl" and d.get("w_env") is not None:
+        a_ = np.asarray(d["w_env"], float) - np.asarray(d["w"], float)           # perturbation reellement appliquee (apres limite des roues et quantification)
+        appl = np.convolve(np.pad(a_, (1, 1), mode="edge"), np.ones(3) / 3.0, mode="valid")
+    brut = None
+    try:
+        import obs_hl
+        t_, _vc, wc, _vm, wm, _emb = obs_hl.lire_log(path)
+        if len(t_) == len(t):
+            P_ = obs_hl.PARAM["w"]
+            brut = obs_hl.estimer_axe(wc, wm, P_["K"], P_["td"], P_["tau"], float(np.median(np.diff(t_))), 0.3, dmax=None)
+    except (Exception, SystemExit):
+        brut = None
+    series = [np.asarray(dh, float)] + [x for x in (appl, brut) if x is not None]
+    hi = max([0.30] + [float(np.max(x)) for x in series] + ([dem] if appl is not None and dem else []))
+    lo = min([-0.06] + [float(np.min(x)) for x in series])
+    fig = plt.figure(figsize=(13.0, 6.9), dpi=200)
+    gs = fig.add_gridspec(2, 1, left=0.07, right=0.985, top=0.79, bottom=0.25, hspace=0.50, height_ratios=[1.15, 1])
     a1 = fig.add_subplot(gs[0])
     a2 = fig.add_subplot(gs[1], sharex=a1)
-    t = s["t"]
     for ax in (a1, a2):
         for (x0, x1) in s["bandes"]:
             ax.axvspan(x0, x1, color=BANDE, lw=0, zorder=0)
         style(ax, "y")
-    lo = min(-0.06, float(np.min(dh)) * 1.15)
-    a1.set_ylim(lo, 0.30 + 0.09)
+    a1.set_ylim(lo * 1.15 if lo < 0 else lo, hi + 0.10 * (hi - lo))
+    a1.axhline(0.0, color=AXE, lw=0.8, zorder=1)
     a1.axhline(0.30, color=REF, lw=1.0, ls=(0, (4, 3)), zorder=1)
-    a1.text(t[-1], 0.30 + 0.012, T("plafond") + (" +0,30 rad/s" if LANG == "fr" else " +0.30 rad/s"), ha="right", va="bottom", fontsize=8.8, color=INK2)
+    a1.text(t[0] + 0.15, 0.30 + 0.012 * (hi - lo) / 0.4, T("plafond") + (" +0,30 rad/s" if LANG == "fr" else " +0.30 rad/s"), ha="left", va="bottom", fontsize=8.8, color=INK2)
     if lo < -0.2:
         a1.axhline(-0.30, color=REF, lw=1.0, ls=(0, (4, 3)), zorder=1)
-    a1.plot(t, dh, color=COUL["fntsm_dob"], lw=1.9, zorder=3)
-    a1.set_ylabel(T("d_est"), fontsize=9.5)
+    if appl is not None and dem:
+        for (x0, x1) in s["bandes"]:
+            a1.hlines(dem, x0, x1, colors=INK2, linestyles=(0, (3, 2)), lw=1.1, zorder=2)
+    if appl is not None:
+        a1.plot(t, appl, color=INK, lw=1.3, zorder=4)
+    if brut is not None:
+        a1.plot(t, brut, color=COUL["fntsm_dob"], lw=1.1, ls=(0, (4, 2)), zorder=3)
+    a1.plot(t, dh, color=COUL["fntsm_dob"], lw=1.6, zorder=5)
+    a1.set_ylabel(T("d_pert"), fontsize=9.5)
     a1.tick_params(labelbottom=False)
-    a1.set_title(T("d_est").split(" (")[0].capitalize(), loc="left", fontsize=11, color=INK, fontweight="bold", pad=10)
-    a2.plot(t, s["e"], color=COUL["fntsm_dob"], lw=1.9, zorder=3)
+    titre1 = {"fr": "Perturbation appliquée et perturbation estimée", "en": "Applied and estimated disturbance"}[LANG] if appl is not None \
+        else T("d_est").split(" (")[0].capitalize()
+    a1.set_title(titre1, loc="left", fontsize=11, color=INK, fontweight="bold", pad=10)
+    a2.plot(t, s["e"], color=COUL["fntsm_dob"], lw=1.5, zorder=3)
     a2.set_ylabel(T("ecart"), fontsize=9.5)
     a2.set_xlabel(T("t"), fontsize=9.5)
     a2.set_ylim(bottom=0)
     a2.set_title(T("ecart_t"), loc="left", fontsize=11, color=INK, fontweight="bold", pad=10)
     a2.set_xlim(0, t[-1])
-    legende_bas(fig, plt, [], ref=False, bande=s["genre"], y=0.045) if s["bandes"] else None
-    en_tete(fig, f"{T(forme)} · {lab_cas(cas)} · {lab_cfg('fntsm_dob')}", T("obs_t"))
-    pied(fig, runs[(cas, "fntsm_dob")][0])
+    # legende unique, sous les graphiques
+    h, l = [], []
+    if appl is not None:
+        h.append(plt.Line2D([], [], color=INK, lw=1.6)); l.append(T("l_appl"))
+        if dem:
+            h.append(plt.Line2D([], [], color=INK2, lw=1.3, ls=(0, (3, 2)))); l.append(T("l_dem").format(a=nb(dem, 1)))
+    h.append(plt.Line2D([], [], color=COUL["fntsm_dob"], lw=2.0)); l.append(T("l_est") if appl is not None else T("l_est_seule"))
+    if brut is not None:
+        h.append(plt.Line2D([], [], color=COUL["fntsm_dob"], lw=1.3, ls=(0, (4, 2)))); l.append(T("l_brut"))
+    if s["bandes"]:
+        h.append(plt.Rectangle((0, 0), 1, 1, fc=BANDE, ec=AXE, lw=0.6)); l.append(T(s["genre"]))
+    fig.legend(h, l, frameon=False, fontsize=9.8, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 0.045), labelcolor=INK,
+               handlelength=2.6, columnspacing=2.4)
+    en_tete(fig, f"{T(forme)} · {lab_cas(cas)} · {lab_cfg('fntsm_dob')}", T("obs_t2") if appl is not None else T("obs_t"))
+    if appl is not None and brut is not None and s["bandes"]:
+        m = np.zeros(len(t), bool)
+        for (x0, x1) in s["bandes"]:
+            m |= (t >= x0) & (t < x1)
+        if m.any():
+            fig.text(0.012, 0.885, T("moy_chocs").format(a=nb(float(appl[m].mean()), 2), e=nb(float(np.asarray(dh)[m].mean()), 2),
+                                                         r=nb(float(brut[m].mean()), 2)), ha="left", va="top", fontsize=9.8, color=INK)
+    fig.text(0.012, 0.034, T("note_obs"), ha="left", va="bottom", fontsize=8, color=INK2)
+    pied(fig, path)
     fig.savefig(sortie)
     plt.close(fig)
     return sortie

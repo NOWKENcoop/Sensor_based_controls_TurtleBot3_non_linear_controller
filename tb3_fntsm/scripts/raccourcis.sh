@@ -14,6 +14,8 @@ BLANC="-p pert_cue:=true -p pert_t0:=5.0 -p pert_t1:=1000.0 -p pert_period:=4.0 
 VIZ="-p viz:=true -p wait_go:=true"                                                      # RViz + départ à la touche Entrée
 # DÉPART DÉCALÉ (avec HUIT2/CERCLE2, anchor:=robot) : le DÉBUT de la trajectoire est décalé par rapport au robot, qui doit la rejoindre.
 # Pas de phase d'approche (le nœud passe en mode article). NE PLUS TOUCHER LE ROBOT après le lancement du nœud (le nœud le signale s'il a bougé).
+# Depuis le 10/12 (remarque de l'encadrant) le robot démarre TOUJOURS éloigné (LOIN10), au cercle comme au huit, et la trajectoire est agrandie
+# (ECHELLE=2 dans run_campagne.sh, --echelle 2 dans rviz_suivi.py). Les raccourcis ci-dessous restent à la taille d'origine.
 # HUIT, robot ÉLOIGNÉ et HORS de la surface du huit (derrière à droite du point de croisement ; la trajectoire démarre devant-gauche du robot) :
 LOIN10="-p start_dx:=0.10 -p start_dy:=0.10"                                             # ~10 cm de la trajectoire (vérifié : HORS de la surface)
 LOIN18="-p start_dx:=0.18 -p start_dy:=0.18"                                             # ~18 cm
@@ -35,6 +37,12 @@ controle() {
   fi
   if [ -f run_campagne.sh ] && ! grep -q "loin10_pousse" run_campagne.sh; then
     echo "!! run_campagne.sh est l'ANCIENNE version (sans les cas loin10 / loin10_pousse / loin10_souffle) : copier la nouvelle dans ce dossier"; ok=0
+  fi
+  if [ -f run_campagne.sh ] && ! grep -q "ECHELLE" run_campagne.sh; then
+    echo "!! run_campagne.sh est l'ANCIENNE version (sans ECHELLE ni loin10_chocs) : copier la nouvelle dans ce dossier"; ok=0
+  fi
+  if [ -f rviz_suivi.py ] && ! grep -q "\-\-echelle" rviz_suivi.py; then
+    echo "!! rviz_suivi.py est l'ANCIENNE version (sans --echelle) : copier la nouvelle dans ce dossier"; ok=0
   fi
   if [ -f analyse_depart.py ] && ! grep -q "dossier" analyse_depart.py; then
     echo "!! analyse_depart.py est l'ANCIENNE version (sans --dossier) : copier la nouvelle dans ce dossier"; ok=0

@@ -15,6 +15,30 @@ cd ~/projet_fntsm/src/tb3_fntsm/scripts && source raccourcis.sh
 
 ---
 
+## 0. PROTOCOLE v2 (depuis la remarque de l'encadrant du 10/12) : à utiliser pour les nouveaux essais et les nouvelles vidéos
+
+1. Le robot démarre **toujours loin** de sa trajectoire de référence (`loin10`, décalage 10 cm devant et 10 cm à gauche, soit 14 cm, hors de la surface délimitée) ; le départ sur la trajectoire reste un essai personnel facultatif.
+2. Trajectoire **agrandie** : variable `ECHELLE` (2 = rayon 0,60 m au cercle, `a` = 0,80 m au huit). L'ancienne taille est `ECHELLE=1`, gardée comme comparaison (dossiers `demo_cercle`, `demo_huit`).
+3. Les figures tracent la perturbation **appliquée** et la perturbation **estimée** sur le même graphique.
+4. Traits RViz encore plus fins (`--fin 0.3` par défaut) et RViz suit la taille : `python3 rviz_suivi.py --echelle 2`.
+
+Zone libre à prévoir (le script l'affiche) : **1,8 m × 1,8 m au cercle, 2,0 m × 2,0 m au huit** (échelle 2) ; si la salle est trop petite, `ECHELLE=1.5` (1,5 m / 1,6 m). Un dossier = une échelle.
+
+```bash
+# T1
+python3 rviz_suivi.py --echelle 2          # ajouter --vue haut pour la vue du dessus
+# T2
+ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=cercle TOURS=1 \
+CASES="loin10 loin10_chocs loin10_pousse" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_cercle
+ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=huit TOURS=1 \
+CASES="loin10 loin10_chocs loin10_pousse" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_huit
+# souffleur (distance DIST déjà choisie, voir §4) : ajouter le cas loin10_souffle dans CASES et DIST=<m> devant la commande
+python3 analyse_campagne.py v2_cercle ; python3 analyse_campagne.py v2_huit
+python3 figures_presentation.py --dossier v2_cercle v2_huit --langues fr en --source reel --sortie figures_presentation_v2
+```
+
+---
+
 ## 1. Mise en route (une fois, puis à chaque redémarrage du robot)
 
 | Terminal | Commande | Résultat attendu |
@@ -68,10 +92,11 @@ Ce que contiennent les cas :
 |---|---|---|
 | `nominal` | le suivi sans perturbation | personne |
 | `chocs_fort` | chocs **logiciels** de +1,0 rad/s sur la vitesse angulaire, 1 s toutes les 4 s dès 5 s (3 sur le cercle, 7 sur le huit) ; anneau orange dans RViz | le nœud (appliqué à des instants connus) |
-| `loin10` | **huit seulement** : départ à 10 cm devant / 10 cm à gauche du début de la trajectoire, hors de la surface du huit ; le robot la rejoint | personne |
-| `loin10_pousse` | idem + **poussées au pied** de 12 à 27 s | **vous, à des instants libres** (le nœud n'applique rien) |
+| `loin10` | **cercle et huit** : départ à 10 cm devant / 10 cm à gauche du début de la trajectoire, hors de la surface délimitée ; le robot la rejoint | personne |
+| `loin10_chocs` | idem + **chocs logiciels** de +1,0 rad/s, 1 s toutes les 4 s **à partir de 12 s** (une fois la trajectoire rejointe) ; appliqués par le nœud sur la commande envoyée, **sans que la commande les connaisse** ; ils sont réguliers, donc seuls les cas poussées et souffleur sont vraiment aléatoires | le nœud |
+| `loin10_pousse` | idem + **poussées au pied** de 12 à 27 s (ECHELLE=1), de 12 s jusqu'à 4 s avant la fin si ECHELLE≠1 | **vous, à des instants libres** (le nœud n'applique rien) |
 | `souffle_libre` | **souffleur Makita**, cercle ou huit : la fenêtre « SOUFFLER LIBREMENT » s'ouvre à 5 s et se ferme à STOP (cercle : 13,7 s ; huit : 29,4 s) ; **rafales irrégulières, à des instants libres** | **vous, au souffleur** (le nœud n'applique rien) |
-| `loin10_souffle` | **huit seulement** : départ décalé de 10 cm + souffleur, fenêtre de 12 à 27 s, rafales libres ; `DIST` obligatoire | **vous, au souffleur** (le nœud n'applique rien) |
+| `loin10_souffle` | départ décalé de 10 cm + souffleur, fenêtre de 12 à 27 s (ECHELLE=1) ou jusqu'à 4 s avant la fin, rafales libres ; `DIST` obligatoire | **vous, au souffleur** (le nœud n'applique rien) |
 
 Bien lire l'écran du script à chaque essai :
 - `loin10*` : « Robot sur son repère de départ… » — replacer le robot sur sa marque, **ne plus y toucher** après le lancement (la trajectoire est ancrée sur la pose du robot au lancement du nœud).
