@@ -1,0 +1,13 @@
+forme,taille,config,essais,chocs,pic_moyen_mm,pic_ecart_type_mm,pic_max_mm,avant_mm,retour_moyen_s,part_retour
+cercle,1.0,sans,1,2,45.1,0.1,45.1,2.1,2.9,1.0
+cercle,1.0,fntsm,1,2,31.9,0.7,32.5,1.8,2.88,1.0
+cercle,1.0,fntsm_dob,1,2,21.5,0.2,21.7,0.6,2.05,1.0
+cercle,2.0,sans,2,10,43.6,0.7,45.0,2.8,2.98,1.0
+cercle,2.0,fntsm,2,10,32.2,0.7,33.4,3.6,2.95,1.0
+cercle,2.0,fntsm_dob,2,10,24.8,0.7,26.3,1.4,2.35,1.0
+huit,1.0,sans,1,6,39.8,3.4,44.6,15.1,3.5,0.33
+huit,1.0,fntsm,1,6,30.0,3.3,34.9,12.5,3.58,0.33
+huit,1.0,fntsm_dob,1,6,21.1,2.4,23.9,6.6,3.26,1.0
+huit,2.0,sans,2,24,43.0,2.8,47.5,21.7,3.3,0.17
+huit,2.0,fntsm,2,24,32.1,2.5,36.2,16.9,3.26,0.17
+huit,2.0,fntsm_dob,2,24,23.4,2.1,26.7,10.2,3.31,0.67

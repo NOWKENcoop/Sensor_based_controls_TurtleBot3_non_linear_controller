@@ -38,7 +38,15 @@ We tested three configurations on a real TurtleBot3 Burger running ROS 2 Humble:
 | Constant gain loss of 20 percent on the angular axis, 5 runs each | 29.6 mm | 14.8 mm | 1.9 mm |
 | Velocity deviation under that gain loss | -0.107 rad/s | -0.063 rad/s | -0.001 rad/s |
 
-After a first demonstration, we repeated the experiments with a trajectory twice as large and with the robot starting 14 cm away from the reference in every case (sections 6.5 and 7.7). These are single runs. The mean position error under repeated shocks is 19.3, 15.4 and 10.0 mm on the circle, and 29.4, 22.5 and 15.3 mm on the figure-eight, for the three configurations in the same order, so the ranking is the same as before.
+After a first demonstration, our supervisor asked for a second protocol, which is now our main one: a trajectory twice as large and a robot that always starts 14 cm away from its reference (sections 6.5, 7.7 and 7.8). The start on the trajectory of the first protocol is our own addition. We keep it as a controlled condition and as the comparison size. In the second protocol every cell is the mean of two runs.
+
+| Second protocol, size 2, start away from the reference, repeated shocks, 2 runs each | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, mean point error | 19.7 mm | 15.2 mm | 9.9 mm |
+| Figure-eight, mean point error | 29.5 mm | 22.5 mm | 15.0 mm |
+| Circle, velocity deviation during the shocks | +0.940 rad/s | +0.768 rad/s | +0.636 rad/s |
+
+The ranking is the one of the first protocol, on both shapes. The size of the trajectory does not change the correction. A shock moves the robot by 40 to 45 mm at both sizes, the inner loops lower this peak by similar proportions at both sizes, and on the circle the error is back under 10 mm after about 3 s without the observer and about 2 s with it, at both sizes. What the larger trajectory brings is legibility: the same correction covers one tenth of the lap instead of one fifth, and a run holds 5 or 13 shocks instead of 3 or 7 (section 7.8).
 
 ## 2. Introduction
 
@@ -57,6 +65,7 @@ Our contributions are the following.
 - An adaptation of the FNTSM law to a first order plant with a delay, with the reasons for each change.
 - A disturbance observer added to the inner loop, which is not part of the article, and an ablation that separates its effect from the effect of the sliding term.
 - An experimental protocol with randomized order, a robot that is put back on its mark before every run, an automatic check of the radio link before each run, and a diagnostic of the instant at which the wheels start to move.
+- A second protocol requested by our supervisor, with a trajectory twice as large and a start always away from the reference, and a comparison of the two sizes. The start on the trajectory of the first protocol is our own addition and stays in the report as a controlled condition.
 - A clear statement of the limits of our measurements.
 
 ## 3. Main reference and our contribution
@@ -201,6 +210,7 @@ After the inner loop the command is limited by equation (2) and quantized to mul
 | (11), (12) | Adapted FNTSM inner loop | `AxisFNTSM.step` in `inner_loop.py` |
 | (15), (16) | Observer and final command | `AxisDOB` and `InnerLoop` in `inner_loop.py` |
 | (20) | Scale factor of the trajectories | `ECHELLE` in `run_campagne.sh`, `a`, `W` and `radius` of the node |
+| (21) | Length of path covered by a correction | `analyse_taille.py` |
 
 ## 6. Experimental protocol
 
@@ -220,7 +230,7 @@ Our supervisor asked that the disturbances be random, independent of the control
 
 ### 6.2 Procedure
 
-Each run lasts one lap on the circle (15.7 s) or one pass on the figure-eight (31.4 s). Runs are grouped in blocks. In each block every configuration is run once, in random order, and the robot is put back on its mark before every run. Before each run the campaign script checks that `/odom` arrives at 18 Hz or more with no gap longer than 0.15 s. Since 8 December the control node also waits until `/cmd_vel` has a matched subscriber before it sends the first command. After each series we check the instant at which the wheels start to move. For the filmed demonstration runs we used a fixed order of the configurations, so that the clips follow a predictable sequence.
+Each run lasts one lap on the circle (15.7 s) or one pass on the figure-eight (31.4 s). Runs are grouped in blocks. In each block of the first protocol every configuration is run once, in random order, and the robot is put back on its mark before every run. At the larger size of the second protocol a run lasts 31.4 s on the circle and 62.8 s on the figure-eight. The order of the runs is then fixed, with the cases in the order of the table of section 6.5 and the configurations in the order no inner loop, FNTSM, FNTSM and observer, so that the filmed runs follow a predictable sequence. A fixed order does not average out a drift during the session, which we list among the limits in section 9. Before each run the campaign script checks that `/odom` arrives at 18 Hz or more with no gap longer than 0.15 s. Since 8 December the control node also waits until `/cmd_vel` has a matched subscriber before it sends the first command. After each series we check the instant at which the wheels start to move. For the filmed demonstration runs we used a fixed order of the configurations, so that the clips follow a predictable sequence.
 
 ### 6.3 Metrics
 
@@ -244,9 +254,19 @@ The position in `/odom` is older than the real position, and we assume an age of
 
 We report the mean, the standard deviation and a 95 percent confidence interval of the mean (Student), and we compare configurations by paired differences within a block. With three or five blocks these intervals are wide, so we state the number of runs next to every result.
 
-### 6.5 Second protocol, after the first demonstration
+### 6.5 Second protocol, after the first demonstration (main protocol)
 
-After the first demonstration, our supervisor asked for three changes. First, the robot must always start away from its reference trajectory, in every case. The start on the path stays as an additional case of our own. Second, the reference trajectory must be larger, because at the first size the correction of the error and the applied disturbance were hard to evaluate. We keep the first size as a comparison. Third, the plots must show the applied disturbance and the estimated disturbance at the same time, so that we can compare them qualitatively.
+After the first demonstration, our supervisor made remarks that changed the protocol. The table recalls each remark, what we did and where the result is.
+
+| Remark of the supervisor | What we did | Where |
+|-|-|-|
+| The robot must always start far from its reference trajectory | Every case of the second protocol starts 14 cm from the reference, on the circle as well as on the figure-eight | 6.5, 7.7, 8.1 |
+| The reference trajectory must be larger, because at the first size the correction of the error and the applied disturbance were hard to evaluate | Scale factor $s=2$ in equation (20). The first size stays as a comparison | 6.5, 7.8 |
+| The plots must show the applied disturbance and the estimated disturbance together | Each observer figure draws both on the same axes, in rad/s | 7.7 |
+| Thinner lines | The lines of the figures and of RViz are thinner | 8 |
+| Our addition: the start on the trajectory | The first protocol, where the robot starts on the path, is kept as a controlled condition and as the comparison size | 7.1 to 7.6, 7.8, 8.3 |
+
+**Why we keep the start on the trajectory.** It is our own addition and not a request of the supervisor. A start on the path lets the disturbance act on a robot that is already tracking, without the catch-up transient. It is the condition in which the first demonstration and the repeated shocks of section 7.4 were recorded, so it is also the only comparison size we have. The second protocol answers the remark of the supervisor, since the start away from the path is the harder and more realistic case.
 
 We apply a scale factor $s$ to both trajectories. The reference speed does not change, so a lap or a pass lasts $s$ times longer. The first size is $s=1$, and the second protocol uses $s=2$.
 
@@ -254,7 +274,7 @@ $$\boxed{\;R=0.30\,s,\qquad a=0.40\,s,\qquad W=\frac{0.20}{s}\;} \tag{20}$$
 
 At $s=2$ the circle has a radius of 0.60 m and a lap lasts 31.4 s. The figure-eight has $a=0.80$ m and a pass lasts 62.8 s. The robot needs a free area of 1.8 m by 1.8 m on the circle and 2.0 m by 2.0 m on the figure-eight. The start offset of 10 cm ahead and 10 cm to the left, about 14 cm, lies outside the surface bounded by the trajectory for both shapes. We checked this numerically for $s$ equal to 1, 1.5, 2 and 3.
 
-Each shape is run with four cases and the three configurations, one run each, which gives 12 runs per shape and 24 in total. The gains are $k_y=100$ and $k_\varphi=15$, as before.
+Each shape is run with four cases and the three configurations in two blocks, which gives 24 runs per shape and 48 in total. Block 1 was recorded on the RViz screen only. Block 2 was filmed with a phone and recorded on the RViz screen. The gains are $k_y=100$ and $k_\varphi=15$, as before.
 
 | Case | Disturbance | Window of the measure |
 |-|-|-|
@@ -263,7 +283,7 @@ Each shape is run with four cases and the three configurations, one run each, wh
 | Start offset and pushes | Foot pushes at free instants, never two within 2 s, from 12 s to 4 s before the end | From 12 s to the end |
 | Start offset and blower | Makita blower at 0.10 m, gusts of 0.5 to 2 s at free instants, same window as the pushes | From 12 s to the end |
 
-The shocks start at 12 s so that the catch-up from the start offset is over when the first shock arrives. At the first size the three configurations joined the path in 2.5 to 3.2 s (section 7.6), and we did not measure the catch-up time at the larger size. The wheel limit of equation (2) scales both velocities, so a shock requested at $+1.0$ rad/s reaches the wheels with a smaller amplitude. We measure the velocity deviation to know what the robot really received.
+The shocks start at 12 s so that the catch-up from the start offset is over when the first shock arrives. At the first size the three configurations joined the path in 2.5 to 3.2 s (section 7.6), and section 7.7 shows the catch-up at the larger size. The wheel limit of equation (2) scales both velocities, so a shock requested at $+1.0$ rad/s reaches the wheels with a smaller amplitude. We measure the velocity deviation to know what the robot really received.
 
 ## 7. Results
 
@@ -421,43 +441,64 @@ We can state that FNTSM with observer is better than no inner loop (4 blocks out
 
 ### 7.7 Second protocol: larger trajectory, start always away from the reference
 
-We ran the second protocol of section 6.5 on 10 December, at $s=2$, with 12 runs on the circle and 12 on the figure-eight. The analysis read all 24 runs. Each cell is a single run, so the tables describe what we observed and are not statistics. In the push runs on the figure-eight, the operator counted 15 pushes without inner loop and 13 with each of the two other configurations. In the blower runs on the figure-eight the operator counted 7 gusts in each run, and the blower was at 0.10 m.
+We ran the second protocol of section 6.5 on 10 December, at $s=2$, in two blocks of 12 runs on the circle and 12 runs on the figure-eight, which makes 48 runs. The analysis read all of them. Each cell of the tables below is the mean of two runs, one per block. With two runs the 95 percent interval of a paired difference rests on one degree of freedom and is very wide, so we quote it with care and we count in how many of the two pairs a configuration is better. The operator counted the pushes and the gusts of the blower in every run. The counts are stored in `poussees.csv` of each folder, and the table gives the ones that we have in hand.
+
+| Operator count, in the order no inner loop, FNTSM, FNTSM and observer | Block 1 | Block 2 |
+|-|-|-|
+| Figure-eight, pushes | 15, 13, 13 | 12, 11, 13 |
+| Figure-eight, gusts of the blower | 7, 7, 7 | 7, 7, 6 |
+| Circle, pushes | see `poussees.csv` | 8, 7, 9 |
+| Circle, gusts of the blower | see `poussees.csv` | 5, 4, 3 |
+
+**Joining the path from a start away from the reference.** In every case the robot starts about 14 cm from its reference, outside the surface bounded by the trajectory. The two figures below show the case without disturbance in block 2. The left panel gives the point error during the first 12 s. A marker shows the instant after which the error stays under 10 mm for 1 s, and the legend gives this time for each configuration. The right panel shows the first 6 s of the path of the robot, in the frame of the robot at its start, against the reference.
+
+![Circle, joining the path from the start offset](docs/demo_v2/fig_v2_cercle_depart_en.png)
+
+![Figure-eight, joining the path from the start offset](docs/demo_v2/fig_v2_huit_depart_en.png)
 
 The first table gives the mean point error of equation (17) for an assumed pose age of 0, 40 and 80 ms.
 
-| Mean point error (mm), age 0 / 40 / 80 ms | No inner loop | FNTSM | FNTSM and observer |
+| Mean point error (mm), age 0 / 40 / 80 ms, 2 runs | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
-| Circle, start offset | 1.4 / 4.5 / 9.3 | 0.9 / 4.8 / 9.6 | 0.9 / 4.9 / 9.7 |
-| Circle, start offset and shocks | 19.3 / 20.0 / 22.1 | 15.4 / 16.4 / 18.9 | 10.0 / 11.6 / 14.7 |
-| Circle, start offset and pushes | 2.5 / 5.0 / 9.5 | 5.0 / 7.1 / 11.0 | 4.2 / 6.4 / 10.5 |
-| Circle, start offset and blower | 2.3 / 5.3 / 9.8 | 1.3 / 4.9 / 9.6 | 2.2 / 5.0 / 9.6 |
-| Figure-eight, start offset | 1.5 / 3.0 / 5.8 | 0.8 / 2.9 / 5.9 | 0.7 / 3.0 / 6.0 |
-| Figure-eight, start offset and shocks | 29.4 / 29.4 / 29.9 | 22.5 / 22.7 / 23.5 | 15.3 / 15.7 / 16.7 |
-| Figure-eight, start offset and pushes | 6.0 / 7.0 / 9.0 | 4.5 / 5.8 / 8.1 | 3.4 / 4.8 / 7.2 |
-| Figure-eight, start offset and blower | 3.6 / 4.7 / 7.2 | 2.9 / 4.2 / 6.9 | 1.9 / 3.2 / 6.2 |
+| Circle, start offset | 2.4 / 4.7 / 9.4 | 2.1 / 4.8 / 9.6 | 0.9 / 4.8 / 9.6 |
+| Circle, start offset and shocks | 19.7 / 20.3 / 22.3 | 15.2 / 16.3 / 18.8 | 9.9 / 11.6 / 14.7 |
+| Circle, start offset and pushes | 7.5 / 9.3 / 13.0 | 5.5 / 7.7 / 11.6 | 4.9 / 7.1 / 11.0 |
+| Circle, start offset and blower | 5.8 / 8.0 / 11.9 | 5.5 / 8.0 / 12.0 | 2.0 / 4.5 / 9.2 |
+| Figure-eight, start offset | 1.8 / 3.2 / 5.9 | 1.7 / 3.8 / 6.6 | 1.4 / 3.5 / 6.5 |
+| Figure-eight, start offset and shocks | 29.5 / 29.5 / 30.0 | 22.5 / 22.7 / 23.5 | 15.0 / 15.4 / 16.4 |
+| Figure-eight, start offset and pushes | 7.5 / 8.3 / 10.2 | 7.3 / 8.3 / 10.2 | 3.4 / 4.8 / 7.3 |
+| Figure-eight, start offset and blower | 4.0 / 5.0 / 7.3 | 2.9 / 4.3 / 7.0 | 1.5 / 3.2 / 6.2 |
 
-**Start offset alone.** Once the robot has joined the path, the three configurations give the same error within the measurement. At 40 ms the values lie between 4.5 and 4.9 mm on the circle and between 2.9 and 3.0 mm on the figure-eight. We draw no ranking from this case.
+**Start offset alone.** Once the robot has joined the path, the three configurations give the same error within the measurement. At 40 ms the means lie between 4.7 and 4.8 mm on the circle and between 3.2 and 3.8 mm on the figure-eight. The logged errors, which are at age 0, lie between 0.7 and 3.4 mm and change from one block to the other as much as from one configuration to the other. We draw no ranking from this case. The inner loop matters when a disturbance acts after the catch-up.
 
-**Repeated shocks.** The ranking is the one of section 7.4 on both shapes and for every assumed age: FNTSM and observer first, FNTSM second, no inner loop last. The variations below are computed on the means of single runs.
+**Repeated shocks.** The ranking is the one of section 7.4 on both shapes and for every assumed age: FNTSM and observer first, FNTSM second, no inner loop last. The variations below are computed on the means of two runs.
 
 | Variation of the point error under shocks | Circle, age 0 / 40 / 80 ms | Figure-eight, age 0 / 40 / 80 ms |
 |-|-|-|
-| FNTSM against no inner loop | -20 % / -18 % / -14 % | -23 % / -23 % / -21 % |
-| FNTSM and observer against no inner loop | -48 % / -42 % / -33 % | -48 % / -47 % / -44 % |
-| FNTSM and observer against FNTSM | -35 % / -29 % / -22 % | -32 % / -31 % / -29 % |
+| FNTSM against no inner loop | -23 % / -20 % / -16 % | -24 % / -23 % / -22 % |
+| FNTSM and observer against no inner loop | -50 % / -43 % / -34 % | -49 % / -48 % / -45 % |
+| FNTSM and observer against FNTSM | -35 % / -29 % / -22 % | -33 % / -32 % / -30 % |
 
-On the circle, the errors at the larger size and at age 0 (19.3, 15.4 and 10.0 mm) are close to those of section 7.4 at the first size (20.7, 15.2 and 10.1 mm). The two series are not identical, because the shocks now start at 12 s instead of 5 s and the lap has 5 shocks instead of 3, so we do not compare them further.
+The paired differences go the same way in the two blocks for every comparison. The half-width of the 95 percent interval is given after the sign.
 
-**Applied and estimated disturbance.** The velocity deviation is the mean of the measured angular velocity minus the velocity requested by the outer loop, taken over the instants of the shocks, after subtracting its mean value between 2 s and 12 s. The last line gives the mean estimate of the observer over the same instants.
+| Paired difference of the point error under shocks (mm), age 0 / 40 ms | Circle | Figure-eight |
+|-|-|-|
+| FNTSM minus no inner loop | -4.5 ± 7.3 / -4.0 ± 4.6 | -6.9 ± 1.0 / -6.8 ± 1.0 |
+| FNTSM and observer minus no inner loop | -9.8 ± 5.8 / -8.7 ± 3.8 | -14.5 ± 5.3 / -14.1 ± 4.8 |
+| FNTSM and observer minus FNTSM | -5.3 ± 1.4 / -4.8 ± 0.8 | -7.5 ± 4.3 / -7.4 ± 3.8 |
 
-| Over the instants of the shocks (rad/s) | No inner loop | FNTSM | FNTSM and observer |
+The interval excludes zero in five of the six rows, and the exception is FNTSM against no inner loop on the circle. This evidence rests on two pairs. On the circle, the errors at the larger size and at age 0 (19.7, 15.2 and 9.9 mm) are close to those of section 7.4 at the first size (20.7, 15.2 and 10.1 mm). The two series are not identical, because the shocks now start at 12 s instead of 5 s and the lap has 5 shocks instead of 3. Section 7.8 compares the two sizes shock by shock.
+
+**Applied and estimated disturbance.** The velocity deviation is the mean of the measured angular velocity minus the velocity requested by the outer loop, taken over the instants of the shocks, after subtracting its mean value between 2 s and 12 s. The last two lines give the mean estimate of the observer over the same instants.
+
+| Over the instants of the shocks (rad/s), 2 runs | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
-| Circle, velocity deviation | +0.919 | +0.768 | +0.644 |
-| Figure-eight, velocity deviation | +0.856 | +0.719 | +0.601 |
-| Circle, estimate of the observer | no observer | no observer | +0.187 |
-| Figure-eight, estimate of the observer | no observer | no observer | +0.203 |
+| Circle, velocity deviation | +0.940 | +0.768 | +0.636 |
+| Figure-eight, velocity deviation | +0.885 | +0.720 | +0.582 |
+| Circle, estimate of the observer | no observer | no observer | +0.201 |
+| Figure-eight, estimate of the observer | no observer | no observer | +0.214 |
 
-The requested shock is $+1.0$ rad/s and the deviation without inner loop is $+0.92$ and $+0.86$ rad/s, which is the part of the shock that passes the wheel limit. The mean estimate is $+0.19$ and $+0.20$ rad/s, which is about one fifth to one quarter of that deviation. This is consistent with the cap of 0.30 rad/s and with the time the estimate needs to rise during each shock of 1 s. The figures below draw the applied disturbance (the difference between the command sent and the command computed, in black), the requested level (dashed), the estimate used by the node (green) and the same estimate before the cap (dashed green), in the same unit.
+The requested shock is $+1.0$ rad/s and the deviation without inner loop is $+0.94$ and $+0.89$ rad/s, which is the part of the shock that passes the wheel limit. The mean estimate is $+0.20$ and $+0.21$ rad/s, which is 21 and 24 percent of that deviation. This is consistent with the cap of 0.30 rad/s and with the time the estimate needs to rise during each shock of 1 s. The estimate and the applied disturbance therefore do not have the same amplitude, and we compare them qualitatively, as asked. The figures below draw, in the same unit, the applied disturbance (the difference between the command sent and the command computed, in black), the requested level (dashed), the estimate used by the node (green) and the same estimate before the cap (dashed green). They show block 2.
 
 ![Circle, start offset and shocks](docs/demo_v2/fig_v2_cercle_loin10_chocs_en.png)
 
@@ -467,30 +508,170 @@ The requested shock is $+1.0$ rad/s and the deviation without inner loop is $+0.
 
 ![Figure-eight, applied and estimated disturbance](docs/demo_v2/fig_v2_huit_loin10_chocs_observateur_en.png)
 
-**Pushes and blower.** The mean velocity deviation over the window is small for the pushes (between -0.030 and +0.047 rad/s) and for the blower (between -0.002 and +0.041 rad/s), and the mean estimate of the observer is between -0.014 and +0.028 rad/s. A push lasts a fraction of a second, so the mean over a window of 15 to 47 s is close to zero. The position errors do not give the same order on the two shapes. For the pushes, from the smallest error to the largest, the order is no inner loop, observer, FNTSM on the circle, and observer, FNTSM, no inner loop on the figure-eight. The force of the foot and of the blower is not measured and differs between runs. We therefore rank neither of these two cases.
+The same plots exist for the pushes. They show what the observer feels when the disturbance is a foot and not a software shock.
 
-**Cost of the observer.** The agitation of the angular command is the highest with the observer in all eight rows of the table below. It is 2.0 and 2.3 times that of the configuration without inner loop under the shocks, and up to 6.1 times under the pushes on the circle. The agitation is computed over the whole run, so it includes the catch-up from the start offset.
+![Circle, start offset and pushes, applied and estimated disturbance](docs/demo_v2/fig_v2_cercle_loin10_pousse_observateur_en.png)
 
-| Agitation of the angular command (rad/s per step) | No inner loop | FNTSM | FNTSM and observer |
+![Figure-eight, start offset and pushes, applied and estimated disturbance](docs/demo_v2/fig_v2_huit_loin10_pousse_observateur_en.png)
+
+**Pushes and blower.** The mean velocity deviation over the window is small for the pushes (from -0.023 to +0.100 rad/s) and for the blower (from -0.006 to +0.076 rad/s). The largest values belong to the circle without inner loop, and the two blocks differ a lot there (+0.008 and +0.192 rad/s for the pushes). The mean estimate of the observer is between +0.007 and +0.035 rad/s. A push lasts a fraction of a second, so the mean over a window of 15 to 47 s is close to zero. On the figure-eight the blower produced no measurable velocity deviation (between -0.006 and +0.006 rad/s), and its position errors at 40 ms (5.0, 4.3 and 3.2 mm) are close to those of the start offset alone (3.2, 3.8 and 3.5 mm). The blower at 0.10 m therefore hardly disturbed the robot, and the blower runs say little about the rejection of disturbances.
+
+In the four cases with pushes or blower, FNTSM and observer has the lowest mean error at the three assumed ages. Against no inner loop it is better in both blocks in three of the four cases, and in one block out of two for the pushes on the circle. No interval excludes zero. The force of the foot and of the blower is not measured and differs from run to run. We therefore see a direction that agrees with the shocks, and we rank none of these two cases.
+
+**Cost of the observer.** The agitation of the angular command is the highest with the observer in all eight rows of the table below, with a tie with FNTSM in the first row of the circle. It is 1.9 times that of the configuration without inner loop under the shocks on both shapes, and 1.6 to 4.1 times over all rows. The agitation is computed over the whole run, so it includes the catch-up from the start offset.
+
+| Agitation of the angular command (rad/s per step), 2 runs | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
-| Circle, start offset | 0.0053 | 0.0096 | 0.0201 |
-| Circle, start offset and shocks | 0.0251 | 0.0375 | 0.0574 |
-| Circle, start offset and pushes | 0.0079 | 0.0316 | 0.0482 |
-| Circle, start offset and blower | 0.0064 | 0.0109 | 0.0227 |
-| Figure-eight, start offset | 0.0031 | 0.0056 | 0.0083 |
-| Figure-eight, start offset and shocks | 0.0227 | 0.0270 | 0.0465 |
-| Figure-eight, start offset and pushes | 0.0071 | 0.0158 | 0.0329 |
-| Figure-eight, start offset and blower | 0.0036 | 0.0062 | 0.0132 |
+| Circle, start offset | 0.0099 | 0.0158 | 0.0159 |
+| Circle, start offset and shocks | 0.0289 | 0.0354 | 0.0537 |
+| Circle, start offset and pushes | 0.0166 | 0.0321 | 0.0524 |
+| Circle, start offset and blower | 0.0109 | 0.0181 | 0.0204 |
+| Figure-eight, start offset | 0.0032 | 0.0061 | 0.0098 |
+| Figure-eight, start offset and shocks | 0.0226 | 0.0262 | 0.0439 |
+| Figure-eight, start offset and pushes | 0.0081 | 0.0180 | 0.0329 |
+| Figure-eight, start offset and blower | 0.0055 | 0.0071 | 0.0126 |
 
-The odometric closing gap, which is the distance between the start and the stop position, is 158 to 177 mm in all 24 runs. This is expected, because the robot ends near the start point of the reference, which is 14 cm from the place where the robot started. We do not use this measure.
+The odometric closing gap, which is the distance between the start and the stop position, is 151 to 177 mm in all 48 runs. This is expected, because the robot ends near the start point of the reference, which is 14 cm from the place where the robot started. We do not use this measure.
+
+### 7.8 Effect of the trajectory size on the correction under shocks
+
+Our supervisor said that at the first size we could hardly judge the correction of the error or the applied disturbance. To see whether the size changes the correction itself, we compare the same repeated shocks at the two sizes. Size 1 is the final demonstration of section 7.4, where the robot starts on the trajectory, with one run per configuration and the first shock at 5 s. Size 2 is the main protocol of section 7.7, where the robot starts away from the trajectory, with two runs per configuration and the first shock at 12 s, after the catch-up. The shock is the same, $+1.0$ rad/s for 1 s every 4 s, and the reference speed is the same, 0.12 m/s.
+
+For every shock, on the curve error of equation (18), the script `analyse_taille.py` measures three quantities. The **peak** is the largest error in the 4 s that follow the start of the shock. The **residual** is the mean error during the second before the next shock. The **return time** is the time from the start of the shock to the first instant after the peak at which the error is back under 10 mm, and it is counted only if this happens before the next shock. A shock whose 4 s window is cut short by more than 1 s by the end of the run is left out. This leaves 2 shocks on the small circle, 6 on the small figure-eight, 10 on the large circle and 24 on the large figure-eight.
+
+| Peak of the curve error after a shock, mean (standard deviation over the shocks), mm | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, size 1 (2 shocks) | 45.1 (0.1) | 31.9 (0.7) | 21.5 (0.2) |
+| Circle, size 2 (10 shocks) | 43.6 (0.7) | 32.2 (0.7) | 24.8 (0.7) |
+| Figure-eight, size 1 (6 shocks) | 39.8 (3.4) | 30.0 (3.3) | 21.1 (2.4) |
+| Figure-eight, size 2 (24 shocks) | 43.0 (2.8) | 32.1 (2.5) | 23.4 (2.1) |
+
+| Mean residual error one second before the next shock, mm | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, size 1 | 2.1 | 1.8 | 0.6 |
+| Circle, size 2 | 2.8 | 3.6 | 1.4 |
+| Figure-eight, size 1 | 15.1 | 12.5 | 6.6 |
+| Figure-eight, size 2 | 21.7 | 16.9 | 10.2 |
+
+| Return under 10 mm, time in s (share of the shocks that return) | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, size 1 | 2.90 (100 %) | 2.88 (100 %) | 2.05 (100 %) |
+| Circle, size 2 | 2.98 (100 %) | 2.95 (100 %) | 2.35 (100 %) |
+| Figure-eight, size 1 | 3.50 (33 %) | 3.58 (33 %) | 3.26 (100 %) |
+| Figure-eight, size 2 | 3.30 (17 %) | 3.26 (17 %) | 3.31 (67 %) |
+
+![Mean curve error after a shock, for the two sizes](docs/demo_v2/fig_taille_en.png)
+
+The figure shows the curve error against the time since the start of the shock, averaged over all shocks and all runs, with solid lines for size 2 and dashed lines for size 1, one panel per shape.
+
+**The peak does not depend on the size.** A shock of the same amplitude moves the robot by 40 to 45 mm without inner loop at both sizes, and the inner loops lower this peak by the same proportion. FNTSM lowers it by 29 and 26 percent on the circle (sizes 1 and 2) and by 25 and 25 percent on the figure-eight. FNTSM and observer lowers it by 52 and 43 percent on the circle and by 47 and 46 percent on the figure-eight. This is what we expect, since the correction law is local and the speed is the same, and it means that the size does not make the controller correct better or worse.
+
+**On the circle the recovery lasts the same time.** The error is back under 10 mm after 2.9 to 3.0 s without the observer and after 2.1 to 2.4 s with it, at both sizes, and every shock returns. The observer shortens the return by 29 percent at size 1 and 21 percent at size 2.
+
+**On the figure-eight a shock every 4 s leaves no time to return.** At size 2, 17 percent of the shocks return under 10 mm without the observer, and 67 percent with it. The return time is then not a good measure, and we use the residual error. One second before the next shock, the error is still 38 to 42 percent of the peak at size 1 without the observer and 31 percent with it. At size 2 these shares are 50 to 53 percent and 44 percent. The observer halves the residual at both sizes, by 56 percent at size 1 and 53 percent at size 2. We did not establish why the residual is higher at the larger size, and we do not offer an explanation that we have not tested.
+
+**What the size changes is what we can see.** The correction takes about 3 s, during which the robot covers the length of path given by equation (21), at the reference speed $v_{ref}=0.12$ m/s.
+
+$$\boxed{\;\ell_{ret}=v_{ref}\,t_{ret},\qquad \rho=\frac{\ell_{ret}}{2\pi R}\;} \tag{21}$$
+
+With $t_{ret}=3$ s, $\ell_{ret}=0.36$ m. This is $\rho=19$ percent of the circumference at $R=0.30$ m and $\rho=10$ percent at $R=0.60$ m. On the small circle a correction occupies a fifth of the lap and the next shock arrives before the robot is back on the path. On the large circle it is a local event on a tenth of the lap, which is easier to see on the video and on the plots. The peak of 45 mm is 15 percent of the small radius and 7.5 percent of the large one, so the large trajectory stays recognizable while the robot is disturbed. A lap is also twice as long, so the run holds 5 shocks on the circle and 13 on the figure-eight instead of 3 and 7. The price is a free area of 1.8 m by 1.8 m and 2.0 m by 2.0 m, and runs that last 31.4 s and 62.8 s.
+
+**Limits of this comparison.** The size 1 values rest on one run per configuration, with 2 shocks on the circle and 6 on the figure-eight. The two sizes also differ by the start condition and by the instant of the first shock, but all the quantities are measured in windows after the robot has joined the path. We tested two sizes only. We expect the peak to stay of the same order at other sizes as long as the speed and the shock are unchanged, and we have not tested it. The measures come from the odometry.
 
 ## 8. Demonstration videos
 
-We filmed the runs with a phone, and we recorded the RViz screen, where the blue band is the reference trajectory and the red trace is the path of the robot. Each clip shows one run, with 6 s before the start and 3 s after the end. The clips are cut automatically from the start time of the phone recordings and the date of the logs, with an accuracy of about 3 s.
+We filmed the runs with a phone, and we recorded the RViz screen, where the blue band is the reference trajectory and the red trace is the path of the robot. Each clip shows one run, with 6 s before the start and 3 s after the end. The clips are cut automatically from the start time of the phone recordings and the date of the logs, with an accuracy of about 3 s. This section follows the remarks of our supervisor. Section 8.1 shows the main protocol, in which the trajectory is twice as large and the robot always starts away from it. Section 8.3 shows our addition, the first protocol, in which the robot starts on the trajectory.
 
-### 8.1 Animated previews
+### 8.1 Main protocol: start away from the trajectory, size 2
 
-The animations below play by themselves in the page. Each case is seen by the phone (real robot, first row) and by the RViz screen (second row), without the inner loop on the left and with FNTSM and the observer on the right. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 400 pixels wide and 6 images per second, and the full clips are linked in section 8.2.
+In each animation the robot starts about 14 cm from the blue band. Watch the red trace leave the start point and merge into the band. In the cases with a disturbance, watch how far the trace is pushed away from the band and how it comes back. The configuration without inner loop is on the left and FNTSM with observer on the right. The first row is the real robot seen by the phone, and the second row is the RViz screen. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 320 pixels wide and 5 images per second, and the full clips are linked in section 8.2. The word pending marks a clip that does not exist.
+
+<!-- gifs-v2:begin -->
+**Circle, start away from the path, no disturbance.** The robot starts 14 cm from the blue band and joins it.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | pending |
+| RViz | pending | pending |
+
+**Circle, start away from the path, repeated shocks.** After it has joined the path, the robot receives a shock of +1.0 rad/s for 1 s every 4 s from 12 s.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | pending |
+| RViz | pending | pending |
+
+**Figure-eight, start away from the path, no disturbance.** The robot starts 14 cm from the blue band and joins it.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | pending |
+| RViz | pending | pending |
+
+**Figure-eight, start away from the path, repeated shocks.** The shocks start at 12 s, so the robot receives 13 of them during the pass.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | pending |
+| RViz | pending | pending |
+
+**Figure-eight, start away from the path, foot pushes.** The operator pushes the robot with the foot at free instants, from 12 s to 4 s before the end.
+
+| | Without inner loop | FNTSM and observer |
+|-|-|-|
+| Real robot | pending | pending |
+| RViz | pending | pending |
+<!-- gifs-v2:end -->
+
+### 8.2 All clips of the main protocol
+
+Each cell links the phone clip and the RViz clip of the same run, for block 2, the block that we filmed with the phone. The word pending marks a clip that does not exist, for example when the phone was not recording during that run.
+
+<!-- clips-v2:begin -->
+| Trajectory and disturbance, size 2 | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, start offset | pending | pending | pending |
+| Circle, start offset and shocks | pending | pending | pending |
+| Circle, start offset and pushes | pending | pending | pending |
+| Circle, start offset and blower | pending | pending | pending |
+| Figure-eight, start offset | pending | pending | pending |
+| Figure-eight, start offset and shocks | pending | pending | pending |
+| Figure-eight, start offset and pushes | pending | pending | pending |
+| Figure-eight, start offset and blower | pending | pending | pending |
+<!-- clips-v2:end -->
+
+Four points help to read these clips.
+
+- The phone films of the figure-eight were started after the beginning of several runs, so some phone clips miss the first seconds of the approach from the start offset. The RViz clip of the same run is then the way to see the whole approach.
+- The file names carry the size and the block, for example `video_huit_x2_loin10_chocs_fntsm_dob_02.mp4`, where `x2` is the size and `02` is the block.
+- The foot pushes and the blower act at free instants chosen by the operator, so two clips of the same case do not show the disturbance at the same moment.
+- The blower clips show a disturbance that the robot hardly felt (section 7.7).
+
+The RViz clips of block 1, recorded without the phone, are kept with the suffix `01`.
+
+<details>
+<summary>RViz clips of block 1 (24 clips)</summary>
+
+| Trajectory and disturbance, size 2, block 1 | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle, start offset | [RViz](docs/videos/rviz/video_cercle_x2_loin10_sans_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm_dob_01.mp4) |
+| Circle, start offset and shocks | [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_sans_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm_dob_01.mp4) |
+| Circle, start offset and pushes | [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_sans_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm_dob_01.mp4) |
+| Circle, start offset and blower | [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_sans_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm_dob_01.mp4) |
+| Figure-eight, start offset | [RViz](docs/videos/rviz/video_huit_x2_loin10_sans_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm_dob_01.mp4) |
+| Figure-eight, start offset and shocks | [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_sans_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm_dob_01.mp4) |
+| Figure-eight, start offset and pushes | [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_sans_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm_dob_01.mp4) |
+| Figure-eight, start offset and blower | [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_sans_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm_01.mp4) | [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm_dob_01.mp4) |
+
+Twenty of these 24 RViz clips were cut from the screen recording made during the runs. Four clips of the figure-eight are replays of the logs of the real runs, drawn by the same RViz scene: the three runs with the start offset alone, and the run with the start offset and shocks without inner loop. For these four runs the screen recording of the real run was missing or started after the beginning of the run. A replay shows the recorded positions of the real robot and sends nothing to it. The clip of the run with the start offset alone, without inner loop, has a longer lead-in because we started the recording early.
+
+</details>
+
+### 8.3 Our addition: start on the trajectory, size 1
+
+In the first protocol the robot starts on the trajectory, which is our own addition to the protocol of the supervisor. It lets the disturbance act on a robot that is already tracking. The previews below are animations that play by themselves in the page. The cases with a start offset of the first protocol are shown last.
+
+Each case is seen by the phone (real robot, first row) and by the RViz screen (second row), without the inner loop on the left and with FNTSM and the observer on the right. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 400 pixels wide and 6 images per second, and the full clips are linked in section 8.4.
 
 **Circle without disturbance.** The robot follows the circle of radius 0.30 m and no disturbance is applied. The real robot clip without inner loop is pending, we still have to film it.
 
@@ -529,7 +710,7 @@ In the RViz view without inner loop, the recording started less than one second 
 | Real robot | ![Real robot, figure-eight with start offset and pushes, without inner loop](docs/gifs/huit_loin10_pousse_sans_phone.gif) | ![Real robot, figure-eight with start offset and pushes, FNTSM and observer](docs/gifs/huit_loin10_pousse_fntsm_dob_phone.gif) |
 | RViz | ![RViz, figure-eight with start offset and pushes, without inner loop](docs/gifs/huit_loin10_pousse_sans_rviz.gif) | ![RViz, figure-eight with start offset and pushes, FNTSM and observer](docs/gifs/huit_loin10_pousse_fntsm_dob_rviz.gif) |
 
-### 8.2 All clips
+### 8.4 All clips of the first protocol
 
 Each cell of the table links to the phone clip and to the RViz clip of the same run. The word pending marks a run that we have not filmed yet.
 
@@ -547,35 +728,23 @@ Each cell of the table links to the phone clip and to the RViz clip of the same 
 
 The RViz clips have the same file names as the phone clips and are stored in the folder [docs/videos/rviz](docs/videos/rviz/). They show the reference band and the red trace of the robot while it drives, so they are the best place to compare the path with the reference.
 
-### 8.3 Clips of the second protocol
-
-These clips show the runs of section 7.7, at size 2, with the start offset in every case. For now the table links the RViz clips, and the word pending marks the phone clips that we have not added yet.
-
-| Trajectory and disturbance, size 2 | No inner loop | FNTSM | FNTSM and observer |
-|-|-|-|-|
-| Circle, start offset | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm_dob.mp4) |
-| Circle, start offset and shocks | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm_dob.mp4) |
-| Circle, start offset and pushes | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm_dob.mp4) |
-| Circle, start offset and blower | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm_dob.mp4) |
-| Figure-eight, start offset | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm_dob.mp4) |
-| Figure-eight, start offset and shocks | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm_dob.mp4) |
-| Figure-eight, start offset and pushes | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm_dob.mp4) |
-| Figure-eight, start offset and blower | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_sans.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm.mp4) | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm_dob.mp4) |
-
-Twenty of the 24 RViz clips were cut from the screen recording made during the runs. Four clips of the figure-eight are replays of the logs of the real runs, drawn by the same RViz scene: the three runs with the start offset alone, and the run with the start offset and shocks without inner loop. For these four runs the screen recording of the real run was missing or started after the beginning of the run. A replay shows the recorded positions of the real robot and sends nothing to it. The clip of the run with the start offset alone, without inner loop, has a longer lead-in because we started the recording early.
-
 ## 9. Discussion
 
 **What each block brings.** The model inversion explains the gain in the nominal case. The sliding term reduces by about 40 percent the velocity deviation caused by a lasting disturbance and does not cancel it, as equation (14) predicts. The observer cancels this deviation, and it is the block that matters most under repeated shocks. Under shocks shorter than its reaction time, no configuration rejects the shock itself, and what we measure is a faster return to the path.
 
-**What it costs.** The observer makes the command more active, with an agitation almost twice that of the configuration without inner loop under shocks of 1.0 rad/s. This is a real cost for the actuators and for the noise, and it is the reason why we chose filters with time constants of 0.2 s and 0.3 s. In the second protocol, with the catch-up from the start offset included, the agitation with the observer is 2.0 to 6.1 times that without inner loop (section 7.7).
+**What it costs.** The observer makes the command more active, with an agitation almost twice that of the configuration without inner loop under shocks of 1.0 rad/s. This is a real cost for the actuators and for the noise, and it is the reason why we chose filters with time constants of 0.2 s and 0.3 s. In the second protocol, with the catch-up from the start offset included, the agitation with the observer is 1.6 to 4.1 times that without inner loop (section 7.7).
+
+**Start away from the reference, and size of the trajectory.** Starting 14 cm from the path does not separate the configurations by itself. Once the robot has joined the path, the three configurations give the same error within the measurement (section 7.7). The inner loop matters when a disturbance acts after the catch-up, and the second protocol applies it at that moment on purpose. The size of the trajectory does not change how well the controller corrects. The peak after a shock, the share of it that each block removes, and the return time on the circle are the same at both sizes (section 7.8). The larger trajectory is more informative for the reader, because a correction covers a tenth of the lap instead of a fifth, and a run holds more shocks. The start on the trajectory, which is our addition, stays useful as the condition in which the disturbance acts alone.
 
 **Limits of our measurements.**
 
 - *Odometry.* The position comes from `/odom`, which understates the real error, and the age of the pose is assumed and not measured. The ranking of the configurations under shocks does not change between 0 and 80 ms, but the differences between configurations in the nominal case, of 1 to 4 mm, are at the level of the measurement and must not be interpreted.
-- *Number of runs.* The only paired comparison of the final demonstration is the shock series on the circle, with 3 runs per configuration. The other final runs, including the 24 runs of the second protocol, are single observations. The larger series (the 60 runs of the first campaign, the two campaigns of 24 runs, and the 30 runs with the start offset) were run with their own protocols, and some of them with several laps.
+- *Number of runs.* The only paired comparison of the final demonstration is the shock series on the circle, with 3 runs per configuration. The other final runs are single observations. The 48 runs of the second protocol are two runs per cell, so the intervals rest on one degree of freedom, and the comparison of the two sizes rests on one run per configuration at the first size. The larger series (the 60 runs of the first campaign, the two campaigns of 24 runs, and the 30 runs with the start offset) were run with their own protocols, and some of them with several laps.
 - *Software shocks.* They fall at regular instants, which an observer of the experiment can predict, although the controller cannot. The blower and the pushes satisfy the requirement of random instants, but their force is not measured and not repeatable, so they illustrate the behaviour and do not rank the configurations.
-- *Observer bound.* Its estimate is capped at 0.30 rad/s for shocks of 1.0 rad/s. In the second protocol the mean estimate over the shocks is 0.19 and 0.20 rad/s, while the velocity deviation without inner loop is 0.92 and 0.86 rad/s, so the applied and the estimated disturbance do not have the same amplitude. We did not test a higher cap, and the choice belongs to the supervisor, because a higher cap makes the command more active.
+- *Fixed order.* In the second protocol the runs follow a fixed order, so a drift during the session, for example of the battery, of the floor or of the motors, is not spread over the configurations. The two blocks were recorded in the morning and in the evening of 10 December. Under the shocks they agree within 1 mm for every cell (for example 19.3 and 20.0 mm without inner loop on the circle), which makes a large drift unlikely, but we did not test for it.
+- *Blower distance.* In the second protocol the nozzle of the blower was held at 0.10 m from the robot, after we had seen no effect at 1.5 m. The velocity deviation shows that it still hardly disturbed the robot, so the blower runs do not test the rejection of disturbances (section 7.7).
+- *Phone films.* Several phone films of the figure-eight start after the beginning of the run or stop before its end, and two runs of the circle and one of the figure-eight have no phone film (section 8.2).
+- *Observer bound.* Its estimate is capped at 0.30 rad/s for shocks of 1.0 rad/s. In the second protocol the mean estimate over the shocks is 0.20 and 0.21 rad/s, while the velocity deviation without inner loop is 0.94 and 0.89 rad/s, so the applied and the estimated disturbance do not have the same amplitude. We did not test a higher cap, and the choice belongs to the supervisor, because a higher cap makes the command more active.
 - *Start of the wheels.* The wheels start to move 0.2 to 0.6 s after the first command. In two runs on the circle the robot stayed still for about 1 s, and these runs were repeated. We could not establish the cause. We added a wait for a matched subscriber on `/cmd_vel` on 8 December, which the earliest runs did not have, but we do not know whether it explains the delay.
 - *One robot, one floor, one session.* We make no claim about other robots or other floors.
 - *Comparison with NTSM.* This central result of the article is not reproduced.
@@ -583,7 +752,7 @@ Twenty of the 24 RViz clips were cut from the screen recording made during the r
 
 ## 10. Conclusion
 
-We implemented on a real TurtleBot3 Burger the two level controller of Xie et al. (2021), adapted its inner loop to a robot commanded in velocity, and extended it with a disturbance observer. The model of the robot explained why the sliding term acts as a proportional correction and rejects about 40 percent of a lasting disturbance, and why an observer was needed to cancel it. Under repeated shocks on the circle, the mean error falls from 20.7 mm to 15.2 mm with FNTSM and to 10.1 mm with FNTSM and observer, with the same ordering on the figure-eight and for every assumed age of the pose. These gains come at the price of a more active command, and they are measured on the odometry, which understates the real error. With a trajectory twice as large and a start 14 cm from the path, the ranking under shocks is unchanged on both shapes (19.3, 15.4 and 10.0 mm on the circle, 29.4, 22.5 and 15.3 mm on the figure-eight, single runs), while the pushes and the blower do not give a consistent ranking.
+We implemented on a real TurtleBot3 Burger the two level controller of Xie et al. (2021), adapted its inner loop to a robot commanded in velocity, and extended it with a disturbance observer. The model of the robot explained why the sliding term acts as a proportional correction and rejects about 40 percent of a lasting disturbance, and why an observer was needed to cancel it. Under repeated shocks on the circle, the mean error falls from 20.7 mm to 15.2 mm with FNTSM and to 10.1 mm with FNTSM and observer, with the same ordering on the figure-eight and for every assumed age of the pose. These gains come at the price of a more active command, and they are measured on the odometry, which understates the real error. With a trajectory twice as large and a start 14 cm from the path, which is the protocol that our supervisor asked for, the ranking under shocks is unchanged on both shapes (19.7, 15.2 and 9.9 mm on the circle, 29.5, 22.5 and 15.0 mm on the figure-eight, two runs per cell). The peak of the error after a shock and the time to recover on the circle are the same at both sizes, so the size of the trajectory changes what we can see and not how well the controller corrects. The pushes and the blower, whose force we could not control, point in the same direction without proving it.
 
 Three directions would strengthen the work: measuring the real position with an external camera, which would remove the dependence on the age of the pose; repeating the figure-eight and the blower series with enough blocks to compare the configurations statistically; and implementing the NTSM controller of the article, to compare it with the FNTSM law.
 
@@ -645,7 +814,7 @@ The animated previews of section 8.1 are made from the clips once they are copie
 python3 tb3_fntsm/scripts/clips_to_gifs.py --videos docs/videos --sortie docs/gifs
 ```
 
-The blower cases (`souffle_libre`, `loin10_souffle`) need the distance of the nozzle in the variable `DIST`, in metres, and must never be run closer than 1.5 m.
+The blower cases (`souffle_libre`, `loin10_souffle`) need the distance of the nozzle in the variable `DIST`, in metres, and must be run at the distance that is written in `souffleur_distance.txt` of the folder (section 6.5 and Appendix D).
 
 ### Second protocol: larger trajectory, start always far from the reference
 
@@ -656,18 +825,50 @@ The start offset (10 cm ahead and 10 cm to the left, about 14 cm, outside the su
 ```bash
 # T1: RViz with the matching arena and camera distance
 python3 rviz_suivi.py --echelle 2
-# T2: circle, then figure-eight, one lap per run, size 2
-ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=cercle TOURS=1 \
-CASES="loin10 loin10_chocs loin10_pousse" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_cercle
-ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=huit TOURS=1 \
-CASES="loin10 loin10_chocs loin10_pousse" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_huit
-python3 analyse_campagne.py v2_cercle
-python3 analyse_campagne.py v2_huit
-python3 figures_presentation.py --dossier v2_cercle v2_huit --langues fr en --source reel \
-    --sortie figures_presentation_v2
+# T2: circle, then figure-eight, one lap per run, size 2, four cases and three configurations (12 runs per block).
+# DIST is the distance of the nozzle in metres. The same command with 2 in place of 1 adds block 2 and skips the runs already done.
+DIST=0.10 ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=cercle TOURS=1 \
+CASES="loin10 loin10_chocs loin10_pousse loin10_souffle" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_cercle
+DIST=0.10 ORDRE_FIXE=1 ENTREE=1 VIZ=1 ECHELLE=2 KY=100 KPHI=15 FORME=huit TOURS=1 \
+CASES="loin10 loin10_chocs loin10_pousse loin10_souffle" CONFIGS="sans fntsm fntsm_dob" bash run_campagne.sh 1 v2_huit
 ```
 
-In the observer figure, the applied disturbance (the difference between the command sent and the command computed) is drawn in black, the requested level as a dashed line, the estimate that the node uses in green, and the same estimate before its cap of 0.30 rad/s as a dashed green line. The wheel limit scales both velocities, so an applied shock stays below the requested 1.0 rad/s, and the capped estimate cannot reach it. The two curves can therefore coincide in shape and timing, not in amplitude.
+Analysis and figures of the second protocol:
+
+```bash
+python3 analyse_campagne.py v2_cercle
+python3 analyse_campagne.py v2_huit
+python3 temps_rattrapage.py v2_cercle v2_huit --csv rattrapage_v2.csv      # time to join the path from the start offset
+python3 analyse_taille.py --petit demo_cercle demo_huit --grand v2_cercle v2_huit --sortie figures_taille
+python3 figures_presentation.py --dossier v2_cercle v2_huit --langues fr en --source reel --bloc 2 \
+    --sortie figures_presentation_v2
+cp figures_presentation_v2/fig_v2_*_en.png figures_taille/fig_taille_en.png ../../docs/demo_v2/
+```
+
+The option `--bloc 2` makes the figures of one run show block 2, the block that we filmed, and the summary figure keeps all the blocks. In the observer figure, the applied disturbance (the difference between the command sent and the command computed) is drawn in black, the requested level as a dashed line, the estimate that the node uses in green, and the same estimate before its cap of 0.30 rad/s as a dashed green line. The wheel limit scales both velocities, so an applied shock stays below the requested 1.0 rad/s, and the capped estimate cannot reach it. The two curves can therefore coincide in shape and timing, not in amplitude.
+
+Videos of the second protocol. The screen recordings are `.webm` files, which we convert to `.mp4` while keeping their dates, because the date of the `.webm` gives the end of the recording. The cutting script finds the position of every run in the films from the start time in the name of each phone film and from the date of each log, and `--dry` prints this plan without writing anything. A run marked as incomplete has a part outside the film, and the plan says how many seconds are missing.
+
+```bash
+V=~/Videos/Screencasts/new_loin10
+for f in $V/{cercle,huit}/screen_rviz/*.webm; do
+  ffmpeg -nostdin -y -loglevel error -i "$f" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 23 \
+      -preset veryfast -pix_fmt yuv420p -an "${f%.webm}.mp4" && touch -r "$f" "${f%.webm}.mp4"
+done
+python3 decouper_videos.py --films $V/cercle/tel_video --dossiers v2_cercle --sortie ~/Videos/Screencasts/essais_tel_v2 --dry
+python3 decouper_videos.py --films $V/cercle/screen_rviz --dossiers v2_cercle --sortie ~/Videos/Screencasts/essais_rviz_v2b --fps 15 --crf 28 --dry
+# the same commands without --dry cut the clips, and the same with huit/tel_tel, huit/screen_rviz and v2_huit for the figure-eight
+cd ~/projet_fntsm/src
+cp ~/Videos/Screencasts/essais_tel_v2/*_02.mp4 docs/videos/
+cp ~/Videos/Screencasts/essais_rviz_v2b/*_02.mp4 docs/videos/rviz/
+python3 tb3_fntsm/scripts/clips_to_gifs.py --largeur 320 --fps 5 --couleurs 64 --essais cercle_x2_loin10_sans_02 \
+    cercle_x2_loin10_fntsm_dob_02 cercle_x2_loin10_chocs_sans_02 cercle_x2_loin10_chocs_fntsm_dob_02 \
+    huit_x2_loin10_sans_02 huit_x2_loin10_fntsm_dob_02 huit_x2_loin10_chocs_sans_02 huit_x2_loin10_chocs_fntsm_dob_02 \
+    huit_x2_loin10_pousse_sans_02 huit_x2_loin10_pousse_fntsm_dob_02
+python3 tb3_fntsm/scripts/tableau_clips.py --readme README.md --bloc 2      # rewrites the tables of section 8.1 and 8.2
+```
+
+The script `tableau_clips.py` writes a link only for a file that exists and the word pending for the others, between the markers `gifs-v2` and `clips-v2` of the README. The replay of a recorded run in RViz, for a run without screen recording, is done with `rviz_suivi.py --rejouer LOG.csv --campagne cas:cfg:forme --echelle 2 --attendre`, and the option `--attendre` starts the replay when we press Enter, so that the recording can be started first.
 
 ## Appendix B: repository layout
 
@@ -678,6 +879,7 @@ src/
 │   ├── LAB_NOTEBOOK_FR.md     French lab notebook, day by day
 │   ├── figures/               figures of the method
 │   ├── demo/                  figures of the final demonstration
+│   ├── demo_v2/               figures of the second protocol and of the size comparison
 │   ├── videos/                clips of the runs (phone) and, in rviz/, the RViz clips
 │   └── gifs/                  animated previews shown in section 8
 └── tb3_fntsm/scripts/
@@ -687,6 +889,9 @@ src/
     ├── run_campagne.sh        campaigns with random order, resume, link check
     ├── analyse_campagne.py    statistics, paired comparisons, sensitivity to the pose age
     ├── analyse_depart.py      start offset series
+    ├── analyse_taille.py      effect of the trajectory size on the correction after a shock
+    ├── temps_rattrapage.py    time to join the path from the start offset
+    ├── tableau_clips.py       writes the video tables of section 8 from the files that exist
     ├── figures_presentation.py  figures, in French and English
     ├── make_report_figures.py control chain and trajectories figures
     ├── decouper_videos.py     one clip per run from the phone and RViz recordings
@@ -719,10 +924,10 @@ Decimal numbers must be written with a point, for example `rate:=20.0`, because 
 
 ## Appendix D: safety rules
 
-- The area around the robot is free (1 m by 1 m for the circle, 1.2 m by 1.2 m for the figure-eight) and nobody stands in it, except for the pushes and the blower, which follow their own rules.
+- The area around the robot is free (1 m by 1 m for the circle and 1.2 m by 1.2 m for the figure-eight at the first size, 1.8 m by 1.8 m and 2.0 m by 2.0 m at the second size) and nobody stands in it, except for the pushes and the blower, which follow their own rules.
 - One hand stays ready to press Ctrl+C in the terminal of the node, which then sends zero velocity and stops.
 - The watchdog stops the robot if `/odom` does not change for 1 s during tracking.
 - Disturbances injected by software are bounded in the node.
 - No simulated robot is ever started in the domain 47, because it would command the real robot through `/cmd_vel`. The RViz display and the visualization options publish no command.
-- The blower is never used closer than 1.5 m.
+- The blower rule needs a decision of our supervisor. The rule that we first wrote was a distance of at least 1.5 m. We saw no effect on the robot at that distance, so the runs of the second protocol held the nozzle at 0.10 m. This distance is recorded in `souffleur_distance.txt` of each folder, and it has to be confirmed before any further use.
 - Nothing outside the project folder is modified.

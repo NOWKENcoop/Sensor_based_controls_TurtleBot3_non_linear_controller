@@ -167,6 +167,19 @@ def args_analyse(cas):
     return SimpleNamespace(seuil=10.0, tenue=1.0, fenetre=10.0, base=list(base), seuil_w=0.15, seuil_v=0.03, hors_ligne=True)
 
 
+BLOC = None        # --bloc N : sur les figures d'UN essai par configuration, montrer l'essai du bloc N (celui qui a ete filme), sinon le premier
+
+
+def un_essai(paths):
+    """Essai a montrer pour un (cas, configuration) : celui du bloc demande par --bloc, sinon le premier."""
+    if BLOC is not None:
+        for p in paths:
+            m = re.search(r"__(\d+)\.csv$", p)
+            if m and int(m.group(1)) == BLOC:
+                return p
+    return paths[0]
+
+
 def decouvrir(dossier):
     motif = re.compile(r"^(?P<cas>[a-z0-9_]+?)__(?P<cfg>sans|ff|fntsm|dob|fntsm_dob)__(?P<rep>\d+)\.csv$")
     runs = {}
@@ -301,7 +314,7 @@ def fig_cas(dossier, forme, cas, runs, plt, sortie):
     cfgs = [c for c in CFG if (cas, c) in runs]
     if not cfgs:
         return None
-    S = {c: charger(runs[(cas, c)][0], cas) for c in cfgs}
+    S = {c: charger(un_essai(runs[(cas, c)]), cas) for c in cfgs}
     n = len(cfgs)
     fig = plt.figure(figsize=(13.0, 6.9), dpi=200)
     gs = fig.add_gridspec(n, 2, width_ratios=[1.0, 1.45], left=0.065, right=0.985, top=0.80, bottom=0.17, wspace=0.16, hspace=0.62)
@@ -382,7 +395,7 @@ def fig_observateur(dossier, forme, cas, runs, plt, sortie):
     perturbation appliquee n'est pas mesuree, on ne trace que l'estimation et la fenetre."""
     if (cas, "fntsm_dob") not in runs or cas in ("nominal", "loin10"):
         return None
-    path = runs[(cas, "fntsm_dob")][0]
+    path = un_essai(runs[(cas, "fntsm_dob")])
     s = charger(path, cas)
     d = s["d"]
     if d.get("dh") is not None:
@@ -522,7 +535,7 @@ def fig_depart(dossier, forme, runs, plt, sortie):
     cfgs = [c for c in CFG if (cas, c) in runs]
     if not cfgs:
         return None
-    S = {c: charger(runs[(cas, c)][0], cas) for c in cfgs}
+    S = {c: charger(un_essai(runs[(cas, c)]), cas) for c in cfgs}
     fig = plt.figure(figsize=(13.0, 5.8), dpi=200)
     gs = fig.add_gridspec(1, 2, width_ratios=[1.35, 1.0], left=0.065, right=0.985, top=0.80, bottom=0.17, wspace=0.17)
     ax, bx = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
@@ -657,17 +670,19 @@ def fig_serie(dossier, plt, sortie, csv_out):
 
 # ------------------------------------------------------------------------------------------------------------------ main
 def main():
-    global LANG, SOURCE
+    global LANG, SOURCE, BLOC
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dossier", nargs="*", default=[], help="dossiers d'essais <cas>__<config>__<bloc>.csv (un par forme : demo_cercle demo_huit)")
     ap.add_argument("--serie", help="dossier de la serie loin10 / loin10_pousse (campagne_loin)")
     ap.add_argument("--langues", nargs="+", default=["fr", "en"], choices=["fr", "en"])
+    ap.add_argument("--bloc", type=int, help="bloc a montrer sur les figures d'un essai (ex. --bloc 2 : l'essai filme) ; la synthese garde tous les blocs")
     ap.add_argument("--source", choices=["reel", "sim"], default="reel", help="reel (defaut) ou sim : change la mention de source sur les figures")
     ap.add_argument("--sortie", default="figures_presentation", help="dossier de sortie (defaut figures_presentation)")
     a = ap.parse_args()
     if not a.dossier and not a.serie:
         ap.error("donner --dossier et/ou --serie")
     SOURCE = a.source
+    BLOC = a.bloc
     os.makedirs(a.sortie, exist_ok=True)
     plt = plt_setup()
     faits = []

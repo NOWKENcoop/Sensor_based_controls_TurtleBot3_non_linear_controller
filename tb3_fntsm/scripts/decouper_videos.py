@@ -35,7 +35,7 @@ import subprocess
 import sys
 
 NOM_LOG = re.compile(r"^(?P<cas>.+?)__(?P<cfg>sans|ff|fntsm|dob|fntsm_dob)__(?P<rep>\d+)\.csv$")
-NOM_FILM = re.compile(r"^(?P<d>\d{8})_(?P<h>\d{6})")
+NOM_FILM = re.compile(r"^(?:VID|IMG|PXL_)?(?P<d>\d{8})_?(?P<h>\d{6})")      # AAAAMMJJ_HHMMSS.mp4, VIDAAAAMMJJHHMMSS.mp4, PXL_...
 
 
 def duree_film(p):
@@ -137,8 +137,12 @@ def planifier(e, films, avant, apres):
         note += "debut tronque "
     if b > d1:
         note += "fin tronquee "
-    if (e["deb"] - d0).total_seconds() < 0 or (e["fin"] - d1).total_seconds() > 0:
-        note += "ESSAI INCOMPLET "
+    man_deb = max(0.0, (d0 - e["deb"]).total_seconds())      # secondes de l'essai AVANT le debut du film
+    man_fin = max(0.0, (e["fin"] - d1).total_seconds())      # secondes de l'essai APRES la fin du film
+    if man_deb > 0 or man_fin > 0:
+        note += "ESSAI INCOMPLET (manque "
+        note += " et ".join(x for x in (f"{man_deb:.0f} s au debut" if man_deb > 0 else "", f"{man_fin:.0f} s a la fin" if man_fin > 0 else "") if x)
+        note += ") "
     return dict(film=fl["path"], ss=(t0 - d0).total_seconds(), dur=(t1 - t0).total_seconds(), note=note.strip(),
                 debut_essai=(e["deb"] - d0).total_seconds(), fin_essai=(e["fin"] - d0).total_seconds())
 
@@ -204,7 +208,7 @@ def trouver_ffmpeg(arg):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--films", required=True, help="dossier des films du telephone (AAAAMMJJ_HHMMSS.mp4)")
+    ap.add_argument("--films", required=True, help="dossier des films du telephone (AAAAMMJJ_HHMMSS.mp4 ou VIDAAAAMMJJHHMMSS.mp4) ou des enregistrements d'ecran .mp4")
     ap.add_argument("--dossiers", nargs="+", required=True, help="dossiers de logs (demo_cercle demo_huit ...)")
     ap.add_argument("--sortie", default="essais")
     ap.add_argument("--marge-avant", type=float, default=6.0)
@@ -264,7 +268,7 @@ def main():
             print("deja present, ignore :", dest)
             ignores += 1
             continue
-        cmd = [ff, "-y", "-loglevel", "error", "-ss", f"{p['ss']:.2f}", "-i", p["film"], "-t", f"{p['dur']:.2f}"]
+        cmd = [ff, "-nostdin", "-y", "-loglevel", "error", "-ss", f"{p['ss']:.2f}", "-i", p["film"], "-t", f"{p['dur']:.2f}"]
         filtres = []
         if a.fps:
             filtres.append(f"fps={a.fps:g}")
