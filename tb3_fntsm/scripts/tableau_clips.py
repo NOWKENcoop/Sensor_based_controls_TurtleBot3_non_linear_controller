@@ -36,6 +36,31 @@ GIFS = [
 ]
 GIF_CFG = [("sans", "Without inner loop"), ("fntsm_dob", "FNTSM and observer")]
 
+# Clips TELEPHONE du bloc 2 dont une partie de l'essai est hors du film (plan de decouper_videos.py du 10 decembre, au dela de 2 s) :
+# (forme, cas, config) -> (secondes manquantes au debut, secondes manquantes a la fin)
+PHONE_MANQUE = {
+    ("huit", "loin10", "fntsm"): (15, 0),
+    ("huit", "loin10", "fntsm_dob"): (16, 0),
+    ("huit", "loin10_chocs", "fntsm"): (0, 3),
+    ("huit", "loin10_chocs", "fntsm_dob"): (15, 0),
+    ("huit", "loin10_pousse", "sans"): (0, 12),
+    ("huit", "loin10_pousse", "fntsm"): (0, 7),
+    ("huit", "loin10_souffle", "sans"): (0, 5),
+}
+SEUIL_GIF = 5      # un apercu anime de film TELEPHONE auquel il manque au moins 5 s au DEBUT n'est pas montre : il ne montre pas le depart eloigne
+
+
+def note_manque(forme, cas, cfg):
+    m = PHONE_MANQUE.get((forme, cas, cfg))
+    if not m:
+        return ""
+    parts = []
+    if m[0]:
+        parts.append(f"first {m[0]} s missing")
+    if m[1]:
+        parts.append(f"last {m[1]} s missing")
+    return " (" + ", ".join(parts) + ")"
+
 
 def existe(base, rel):
     return os.path.exists(os.path.join(base, rel))
@@ -51,7 +76,7 @@ def construire(base, bloc, dossier_tel, dossier_rviz, dossier_gifs):
             for cfg, _ in CFG:
                 nom = f"video_{forme}_x2_{cas}_{cfg}_{bloc:02d}.mp4"
                 rt, rr = f"{dossier_tel}/{nom}", f"{dossier_rviz}/{nom}"
-                tel = f"[phone]({rt})" if existe(base, rt) else "phone pending"
+                tel = f"[phone]({rt}){note_manque(forme, cas, cfg)}" if existe(base, rt) else "phone pending"
                 vue = f"[RViz]({rr})" if existe(base, rr) else "RViz pending"
                 if tel.endswith("pending") and "pending" in vue:
                     texte = "pending"
@@ -73,7 +98,10 @@ def construire(base, bloc, dossier_tel, dossier_rviz, dossier_gifs):
             cell = []
             for cfg, cn in GIF_CFG:
                 rel = f"{dossier_gifs}/{forme}_x2_{cas}_{cfg}_{bloc:02d}_{vue}.gif"
-                if existe(base, rel):
+                m_deb = PHONE_MANQUE.get((forme, cas, cfg), (0, 0))[0]
+                if vue == "phone" and m_deb >= SEUIL_GIF:
+                    cell.append(f"incomplete, the film starts {m_deb} s late")
+                elif existe(base, rel):
                     cell.append(f"![{vn}, {fl.lower()}, {dict(CAS)[cas]}, {cn}]({rel})")
                 else:
                     cell.append("pending")

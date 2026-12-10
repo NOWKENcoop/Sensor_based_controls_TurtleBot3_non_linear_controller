@@ -46,7 +46,7 @@ After a first demonstration, our supervisor asked for a second protocol, which i
 | Figure-eight, mean point error | 29.5 mm | 22.5 mm | 15.0 mm |
 | Circle, velocity deviation during the shocks | +0.940 rad/s | +0.768 rad/s | +0.636 rad/s |
 
-The ranking is the one of the first protocol, on both shapes. The size of the trajectory does not change the correction. A shock moves the robot by 40 to 45 mm at both sizes, the inner loops lower this peak by similar proportions at both sizes, and on the circle the error is back under 10 mm after about 3 s without the observer and about 2 s with it, at both sizes. What the larger trajectory brings is legibility: the same correction covers one tenth of the lap instead of one fifth, and a run holds 5 or 13 shocks instead of 3 or 7 (section 7.8).
+The ranking is the one of the first protocol, on both shapes. From the start away from the reference, the three configurations join the path in 2.5 to 3.5 s on average, and the inner loops are not faster than the configuration without inner loop. The size of the trajectory does not change the correction. A shock moves the robot by 40 to 45 mm at both sizes, the inner loops lower this peak by similar proportions at both sizes, and on the circle the error is back under 10 mm after about 3 s without the observer and about 2 s with it, at both sizes. What the larger trajectory brings is legibility: the same correction covers one tenth of the lap instead of one fifth, and a run holds 5 or 13 shocks instead of 3 or 7 (section 7.8).
 
 ## 2. Introduction
 
@@ -456,7 +456,16 @@ We ran the second protocol of section 6.5 on 10 December, at $s=2$, in two block
 
 ![Figure-eight, joining the path from the start offset](docs/demo_v2/fig_v2_huit_depart_en.png)
 
-The first table gives the mean point error of equation (17) for an assumed pose age of 0, 40 and 80 ms.
+The table gives the time that the robot needs to join the path. It is the instant after which the point error stays under 10 mm for 1 s. The robot starts 141 mm from its reference in every run. The first 12 s of a run are the same in the four cases, because the disturbances start at 12 s, so each cell below holds 8 runs (four cases, two blocks). The script `temps_rattrapage.py` computes it.
+
+| Time to join the path (s), mean and range, 8 runs per cell | No inner loop | FNTSM | FNTSM and observer |
+|-|-|-|-|
+| Circle | 2.83 (2.75 to 2.90) | 3.25 (2.80 to 4.05) | 3.53 (2.90 to 4.20) |
+| Figure-eight | 2.51 (2.30 to 3.20) | 2.82 (2.70 to 3.25) | 3.19 (2.85 to 4.40) |
+
+The configuration without inner loop joins the path first. FNTSM is slower by 0.3 to 0.4 s and FNTSM with observer by about 0.7 s, on both shapes. The inner loops therefore do not speed up the catch-up from a start away from the path, and the difference is larger than the one that we saw at the first size, where the three configurations joined it in 2.5 to 3.2 s (section 7.6). We did not study the cause. The observer has a start delay of 0.5 s and a filter of 0.3 s (Appendix C), which could play a role, and we have not tested it. The largest error before the catch-up is 155 to 164 mm in 40 of the 48 runs. It is above the initial 141 mm because the reference moves ahead at 0.12 m/s while the robot starts. In 8 runs it is larger, from 181 to 205 mm, and the catch-up is later (3.2 to 4.4 s). Seven of these 8 runs have an inner loop, and a late start of the wheels (section 9) could explain them. We did not check these runs with `diag_bosse.py`.
+
+The next table gives the mean point error of equation (17) for an assumed pose age of 0, 40 and 80 ms.
 
 | Mean point error (mm), age 0 / 40 / 80 ms, 2 runs | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
@@ -584,43 +593,43 @@ We filmed the runs with a phone, and we recorded the RViz screen, where the blue
 
 ### 8.1 Main protocol: start away from the trajectory, size 2
 
-In each animation the robot starts about 14 cm from the blue band. Watch the red trace leave the start point and merge into the band. In the cases with a disturbance, watch how far the trace is pushed away from the band and how it comes back. The configuration without inner loop is on the left and FNTSM with observer on the right. The first row is the real robot seen by the phone, and the second row is the RViz screen. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 320 pixels wide and 5 images per second, and the full clips are linked in section 8.2. The word pending marks a clip that does not exist.
+In each animation the robot starts about 14 cm from the blue band. Watch the red trace leave the start point and merge into the band. In the cases with a disturbance, watch how far the trace is pushed away from the band and how it comes back. The configuration without inner loop is on the left and FNTSM with observer on the right. The first row is the real robot seen by the phone, and the second row is the RViz screen. The two views come from different recorders and may be shifted by about one second. The animations are reduced to 320 pixels wide and 5 images per second, and the full clips are linked in section 8.2. The word pending marks a clip that does not exist, and the note incomplete marks a phone film that started after the approach.
 
 <!-- gifs-v2:begin -->
 **Circle, start away from the path, no disturbance.** The robot starts 14 cm from the blue band and joins it.
 
 | | Without inner loop | FNTSM and observer |
 |-|-|-|
-| Real robot | pending | pending |
-| RViz | pending | pending |
+| Real robot | ![Real robot, circle, start offset, Without inner loop](docs/gifs/cercle_x2_loin10_sans_02_phone.gif) | ![Real robot, circle, start offset, FNTSM and observer](docs/gifs/cercle_x2_loin10_fntsm_dob_02_phone.gif) |
+| RViz | ![RViz, circle, start offset, Without inner loop](docs/gifs/cercle_x2_loin10_sans_02_rviz.gif) | ![RViz, circle, start offset, FNTSM and observer](docs/gifs/cercle_x2_loin10_fntsm_dob_02_rviz.gif) |
 
 **Circle, start away from the path, repeated shocks.** After it has joined the path, the robot receives a shock of +1.0 rad/s for 1 s every 4 s from 12 s.
 
 | | Without inner loop | FNTSM and observer |
 |-|-|-|
-| Real robot | pending | pending |
-| RViz | pending | pending |
+| Real robot | ![Real robot, circle, start offset and shocks, Without inner loop](docs/gifs/cercle_x2_loin10_chocs_sans_02_phone.gif) | pending |
+| RViz | ![RViz, circle, start offset and shocks, Without inner loop](docs/gifs/cercle_x2_loin10_chocs_sans_02_rviz.gif) | ![RViz, circle, start offset and shocks, FNTSM and observer](docs/gifs/cercle_x2_loin10_chocs_fntsm_dob_02_rviz.gif) |
 
 **Figure-eight, start away from the path, no disturbance.** The robot starts 14 cm from the blue band and joins it.
 
 | | Without inner loop | FNTSM and observer |
 |-|-|-|
-| Real robot | pending | pending |
-| RViz | pending | pending |
+| Real robot | pending | incomplete, the film starts 16 s late |
+| RViz | ![RViz, figure-eight, start offset, Without inner loop](docs/gifs/huit_x2_loin10_sans_02_rviz.gif) | ![RViz, figure-eight, start offset, FNTSM and observer](docs/gifs/huit_x2_loin10_fntsm_dob_02_rviz.gif) |
 
 **Figure-eight, start away from the path, repeated shocks.** The shocks start at 12 s, so the robot receives 13 of them during the pass.
 
 | | Without inner loop | FNTSM and observer |
 |-|-|-|
-| Real robot | pending | pending |
-| RViz | pending | pending |
+| Real robot | ![Real robot, figure-eight, start offset and shocks, Without inner loop](docs/gifs/huit_x2_loin10_chocs_sans_02_phone.gif) | incomplete, the film starts 15 s late |
+| RViz | ![RViz, figure-eight, start offset and shocks, Without inner loop](docs/gifs/huit_x2_loin10_chocs_sans_02_rviz.gif) | ![RViz, figure-eight, start offset and shocks, FNTSM and observer](docs/gifs/huit_x2_loin10_chocs_fntsm_dob_02_rviz.gif) |
 
 **Figure-eight, start away from the path, foot pushes.** The operator pushes the robot with the foot at free instants, from 12 s to 4 s before the end.
 
 | | Without inner loop | FNTSM and observer |
 |-|-|-|
-| Real robot | pending | pending |
-| RViz | pending | pending |
+| Real robot | ![Real robot, figure-eight, start offset and pushes, Without inner loop](docs/gifs/huit_x2_loin10_pousse_sans_02_phone.gif) | ![Real robot, figure-eight, start offset and pushes, FNTSM and observer](docs/gifs/huit_x2_loin10_pousse_fntsm_dob_02_phone.gif) |
+| RViz | ![RViz, figure-eight, start offset and pushes, Without inner loop](docs/gifs/huit_x2_loin10_pousse_sans_02_rviz.gif) | ![RViz, figure-eight, start offset and pushes, FNTSM and observer](docs/gifs/huit_x2_loin10_pousse_fntsm_dob_02_rviz.gif) |
 <!-- gifs-v2:end -->
 
 ### 8.2 All clips of the main protocol
@@ -630,19 +639,19 @@ Each cell links the phone clip and the RViz clip of the same run, for block 2, t
 <!-- clips-v2:begin -->
 | Trajectory and disturbance, size 2 | No inner loop | FNTSM | FNTSM and observer |
 |-|-|-|-|
-| Circle, start offset | pending | pending | pending |
-| Circle, start offset and shocks | pending | pending | pending |
-| Circle, start offset and pushes | pending | pending | pending |
-| Circle, start offset and blower | pending | pending | pending |
-| Figure-eight, start offset | pending | pending | pending |
-| Figure-eight, start offset and shocks | pending | pending | pending |
-| Figure-eight, start offset and pushes | pending | pending | pending |
-| Figure-eight, start offset and blower | pending | pending | pending |
+| Circle, start offset | [phone](docs/videos/video_cercle_x2_loin10_sans_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_sans_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_fntsm_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_fntsm_dob_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_fntsm_dob_02.mp4) |
+| Circle, start offset and shocks | [phone](docs/videos/video_cercle_x2_loin10_chocs_sans_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_sans_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_chocs_fntsm_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm_02.mp4) | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_chocs_fntsm_dob_02.mp4) |
+| Circle, start offset and pushes | phone pending, [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_sans_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_pousse_fntsm_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_pousse_fntsm_dob_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_pousse_fntsm_dob_02.mp4) |
+| Circle, start offset and blower | [phone](docs/videos/video_cercle_x2_loin10_souffle_sans_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_sans_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_souffle_fntsm_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm_02.mp4) | [phone](docs/videos/video_cercle_x2_loin10_souffle_fntsm_dob_02.mp4), [RViz](docs/videos/rviz/video_cercle_x2_loin10_souffle_fntsm_dob_02.mp4) |
+| Figure-eight, start offset | phone pending, [RViz](docs/videos/rviz/video_huit_x2_loin10_sans_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_fntsm_02.mp4) (first 15 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_fntsm_dob_02.mp4) (first 16 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_fntsm_dob_02.mp4) |
+| Figure-eight, start offset and shocks | [phone](docs/videos/video_huit_x2_loin10_chocs_sans_02.mp4), [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_sans_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_chocs_fntsm_02.mp4) (last 3 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_chocs_fntsm_dob_02.mp4) (first 15 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_chocs_fntsm_dob_02.mp4) |
+| Figure-eight, start offset and pushes | [phone](docs/videos/video_huit_x2_loin10_pousse_sans_02.mp4) (last 12 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_sans_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_pousse_fntsm_02.mp4) (last 7 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_pousse_fntsm_dob_02.mp4), [RViz](docs/videos/rviz/video_huit_x2_loin10_pousse_fntsm_dob_02.mp4) |
+| Figure-eight, start offset and blower | [phone](docs/videos/video_huit_x2_loin10_souffle_sans_02.mp4) (last 5 s missing), [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_sans_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_souffle_fntsm_02.mp4), [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm_02.mp4) | [phone](docs/videos/video_huit_x2_loin10_souffle_fntsm_dob_02.mp4), [RViz](docs/videos/rviz/video_huit_x2_loin10_souffle_fntsm_dob_02.mp4) |
 <!-- clips-v2:end -->
 
 Four points help to read these clips.
 
-- The phone films of the figure-eight were started after the beginning of several runs, so some phone clips miss the first seconds of the approach from the start offset. The RViz clip of the same run is then the way to see the whole approach.
+- Several phone clips of the figure-eight are incomplete, and the table gives between brackets the number of seconds that is missing. Three of them start 15 or 16 s after the beginning of the run, so they miss the approach from the start offset. Three stop 5 to 12 s before the end of the run and one stops 3 s before. For these runs the RViz clip shows the whole run, and an animated preview of a phone clip that misses the approach is replaced by a note. Three runs have no phone clip at all: the circle with shocks and FNTSM and observer, the circle with pushes and no inner loop, and the figure-eight with the start offset and no inner loop.
 - The file names carry the size and the block, for example `video_huit_x2_loin10_chocs_fntsm_dob_02.mp4`, where `x2` is the size and `02` is the block.
 - The foot pushes and the blower act at free instants chosen by the operator, so two clips of the same case do not show the disturbance at the same moment.
 - The blower clips show a disturbance that the robot hardly felt (section 7.7).
@@ -734,7 +743,7 @@ The RViz clips have the same file names as the phone clips and are stored in the
 
 **What it costs.** The observer makes the command more active, with an agitation almost twice that of the configuration without inner loop under shocks of 1.0 rad/s. This is a real cost for the actuators and for the noise, and it is the reason why we chose filters with time constants of 0.2 s and 0.3 s. In the second protocol, with the catch-up from the start offset included, the agitation with the observer is 1.6 to 4.1 times that without inner loop (section 7.7).
 
-**Start away from the reference, and size of the trajectory.** Starting 14 cm from the path does not separate the configurations by itself. Once the robot has joined the path, the three configurations give the same error within the measurement (section 7.7). The inner loop matters when a disturbance acts after the catch-up, and the second protocol applies it at that moment on purpose. The size of the trajectory does not change how well the controller corrects. The peak after a shock, the share of it that each block removes, and the return time on the circle are the same at both sizes (section 7.8). The larger trajectory is more informative for the reader, because a correction covers a tenth of the lap instead of a fifth, and a run holds more shocks. The start on the trajectory, which is our addition, stays useful as the condition in which the disturbance acts alone.
+**Start away from the reference, and size of the trajectory.** Starting 14 cm from the path does not separate the configurations by itself. Once the robot has joined the path, the three configurations give the same error within the measurement (section 7.7). The inner loops do not speed up the catch-up either: the configuration without inner loop joins the path first, and the observer is the slowest by about 0.7 s. The inner loop matters when a disturbance acts after the catch-up, and the second protocol applies it at that moment on purpose. The size of the trajectory does not change how well the controller corrects. The peak after a shock, the share of it that each block removes, and the return time on the circle are the same at both sizes (section 7.8). The larger trajectory is more informative for the reader, because a correction covers a tenth of the lap instead of a fifth, and a run holds more shocks. The start on the trajectory, which is our addition, stays useful as the condition in which the disturbance acts alone.
 
 **Limits of our measurements.**
 
@@ -743,16 +752,16 @@ The RViz clips have the same file names as the phone clips and are stored in the
 - *Software shocks.* They fall at regular instants, which an observer of the experiment can predict, although the controller cannot. The blower and the pushes satisfy the requirement of random instants, but their force is not measured and not repeatable, so they illustrate the behaviour and do not rank the configurations.
 - *Fixed order.* In the second protocol the runs follow a fixed order, so a drift during the session, for example of the battery, of the floor or of the motors, is not spread over the configurations. The two blocks were recorded in the morning and in the evening of 10 December. Under the shocks they agree within 1 mm for every cell (for example 19.3 and 20.0 mm without inner loop on the circle), which makes a large drift unlikely, but we did not test for it.
 - *Blower distance.* In the second protocol the nozzle of the blower was held at 0.10 m from the robot, after we had seen no effect at 1.5 m. The velocity deviation shows that it still hardly disturbed the robot, so the blower runs do not test the rejection of disturbances (section 7.7).
-- *Phone films.* Several phone films of the figure-eight start after the beginning of the run or stop before its end, and two runs of the circle and one of the figure-eight have no phone film (section 8.2).
+- *Phone films.* In seven runs of the figure-eight the phone film lacks 3 to 16 s of the run, at its start or at its end, and two runs of the circle and one of the figure-eight have no phone film (section 8.2). All 24 RViz clips of block 2 are complete, except for one run of the circle that lacks 1 s at its end.
 - *Observer bound.* Its estimate is capped at 0.30 rad/s for shocks of 1.0 rad/s. In the second protocol the mean estimate over the shocks is 0.20 and 0.21 rad/s, while the velocity deviation without inner loop is 0.94 and 0.89 rad/s, so the applied and the estimated disturbance do not have the same amplitude. We did not test a higher cap, and the choice belongs to the supervisor, because a higher cap makes the command more active.
-- *Start of the wheels.* The wheels start to move 0.2 to 0.6 s after the first command. In two runs on the circle the robot stayed still for about 1 s, and these runs were repeated. We could not establish the cause. We added a wait for a matched subscriber on `/cmd_vel` on 8 December, which the earliest runs did not have, but we do not know whether it explains the delay.
+- *Start of the wheels.* The wheels start to move 0.2 to 0.6 s after the first command. In two runs on the circle the robot stayed still for about 1 s, and these runs were repeated. We could not establish the cause. In the second protocol, 8 runs show a peak error above 180 mm before the catch-up, against 155 to 164 mm in the 40 other runs, and a later catch-up. A late start of the wheels would explain this, but we did not check these runs with `diag_bosse.py`. We added a wait for a matched subscriber on `/cmd_vel` on 8 December, which the earliest runs did not have, but we do not know whether it explains the delay.
 - *One robot, one floor, one session.* We make no claim about other robots or other floors.
 - *Comparison with NTSM.* This central result of the article is not reproduced.
 - *Points of the article to verify.* In our reading of the article, the sign of the exponent of $\lambda$ in its equation 21 and the sign in the NTSM surface of its equation 48 should be checked before we cite them.
 
 ## 10. Conclusion
 
-We implemented on a real TurtleBot3 Burger the two level controller of Xie et al. (2021), adapted its inner loop to a robot commanded in velocity, and extended it with a disturbance observer. The model of the robot explained why the sliding term acts as a proportional correction and rejects about 40 percent of a lasting disturbance, and why an observer was needed to cancel it. Under repeated shocks on the circle, the mean error falls from 20.7 mm to 15.2 mm with FNTSM and to 10.1 mm with FNTSM and observer, with the same ordering on the figure-eight and for every assumed age of the pose. These gains come at the price of a more active command, and they are measured on the odometry, which understates the real error. With a trajectory twice as large and a start 14 cm from the path, which is the protocol that our supervisor asked for, the ranking under shocks is unchanged on both shapes (19.7, 15.2 and 9.9 mm on the circle, 29.5, 22.5 and 15.0 mm on the figure-eight, two runs per cell). The peak of the error after a shock and the time to recover on the circle are the same at both sizes, so the size of the trajectory changes what we can see and not how well the controller corrects. The pushes and the blower, whose force we could not control, point in the same direction without proving it.
+We implemented on a real TurtleBot3 Burger the two level controller of Xie et al. (2021), adapted its inner loop to a robot commanded in velocity, and extended it with a disturbance observer. The model of the robot explained why the sliding term acts as a proportional correction and rejects about 40 percent of a lasting disturbance, and why an observer was needed to cancel it. Under repeated shocks on the circle, the mean error falls from 20.7 mm to 15.2 mm with FNTSM and to 10.1 mm with FNTSM and observer, with the same ordering on the figure-eight and for every assumed age of the pose. These gains come at the price of a more active command, and they are measured on the odometry, which understates the real error. With a trajectory twice as large and a start 14 cm from the path, which is the protocol that our supervisor asked for, the ranking under shocks is unchanged on both shapes (19.7, 15.2 and 9.9 mm on the circle, 29.5, 22.5 and 15.0 mm on the figure-eight, two runs per cell). The peak of the error after a shock and the time to recover on the circle are the same at both sizes, so the size of the trajectory changes what we can see and not how well the controller corrects. From a start away from the path, the inner loops do not speed up the catch-up, which takes 2.5 to 3.5 s on average, and their advantage appears when a disturbance acts after it. The pushes and the blower, whose force we could not control, point in the same direction without proving it.
 
 Three directions would strengthen the work: measuring the real position with an external camera, which would remove the dependence on the age of the pose; repeating the figure-eight and the blower series with enough blocks to compare the configurations statistically; and implementing the NTSM controller of the article, to compare it with the FNTSM law.
 
